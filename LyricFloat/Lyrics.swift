@@ -52,7 +52,7 @@ struct Lyrics: Sendable {
             var times: [TimeInterval] = []
 
             for stamp in stamps {
-                guard stamp.range.lowerBound == textStart else { break }
+                guard line[textStart..<stamp.range.lowerBound].allSatisfy(\.isWhitespace) else { break }
                 textStart = stamp.range.upperBound
                 let (_, minutes, seconds, fraction) = stamp.output
                 guard let minuteValue = Double(minutes), let secondValue = Double(seconds) else { continue }
@@ -67,8 +67,18 @@ struct Lyrics: Sendable {
         }
 
         guard cues.contains(where: { !$0.text.isEmpty }) else { throw LRCError.noTimedLyrics }
-        let timeline = cues.map { LyricCue(time: max(0, $0.time - offset), text: $0.text) }
-            .sorted { $0.time < $1.time }
+        // Sort before clamping so the latest pre-roll lyric wins at time zero.
+        var timeline: [LyricCue] = []
+        var previousTime: TimeInterval?
+        for cue in cues.sorted(by: { $0.time < $1.time }) {
+            // An empty separator at the same timestamp must not hide the lyric.
+            if cue.time == previousTime {
+                if cue.text.isEmpty { continue }
+                if timeline.last?.text.isEmpty == true { timeline.removeLast() }
+            }
+            timeline.append(LyricCue(time: max(0, cue.time - offset), text: cue.text))
+            previousTime = cue.time
+        }
         return Lyrics(title: title, cues: timeline)
     }
 

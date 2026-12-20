@@ -18,4 +18,4 @@ In Lyric Float, open **Options** and choose **Disconnect Spotify**. This deletes
 
 ## Contact
 
-For privacy questions about Lyric Float, open a GitHub issue. Keep private account information out of public issues. [Lyric Float issues](https://github.com/TristanSibug/lyric-float/issues)
+For privacy questions about Lyric Float, open a GitHub issue. Keep private account information out of public issues. [Lyric Float issues](https://github.com/TristanSibug/LyricFloat/issues)

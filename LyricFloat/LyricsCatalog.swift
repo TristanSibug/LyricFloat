@@ -6,6 +6,7 @@ import FoundationNetworking
 actor LyricsCatalog {
     private struct Record: Decodable {
         let trackName: String
+        let artistName: String?
         let duration: TimeInterval
         let instrumental: Bool
         let syncedLyrics: String?
@@ -19,31 +20,59 @@ actor LyricsCatalog {
     }
 
     func match(title: String, artist: String, album: String?, duration: TimeInterval) async throws -> Lyrics? {
-        guard (1...3600).contains(duration) else { return nil }
-        var parameters = [
+        guard (1...3600).contains(duration), !title.isEmpty, !artist.isEmpty else { return nil }
+        let song = [
             URLQueryItem(name: "track_name", value: title),
-            URLQueryItem(name: "artist_name", value: artist),
-            URLQueryItem(name: "duration", value: String(duration))
+            URLQueryItem(name: "artist_name", value: artist)
         ]
-        if let album, !album.isEmpty {
-            parameters.append(URLQueryItem(name: "album_name", value: album))
+        let decoder = JSONDecoder()
+        if let album, !album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let parameters = song + [
+                URLQueryItem(name: "duration", value: String(duration)),
+                URLQueryItem(name: "album_name", value: album)
+            ]
+            if let data = try await requestLyrics(path: "/api/get", parameters: parameters) {
+                let record = try decoder.decode(Record.self, from: data)
+                if abs(record.duration - duration) <= 2 {
+                    if record.instrumental { return nil }
+                    if let lyrics = Self.parse(record) { return lyrics }
+                }
+            }
         }
-        guard let data = try await requestLyrics(parameters: parameters) else { return nil }
-        let record = try JSONDecoder().decode(Record.self, from: data)
-        guard abs(record.duration - duration) <= 2, !record.instrumental,
-              let lrc = record.syncedLyrics, lrc.utf8.count <= 1_000_000 else { return nil }
+
+        // A single and an album can have different metadata for the same recording.
+        // Search once, but never accept a fuzzy title, cover or different-length edit.
+        guard let data = try await requestLyrics(path: "/api/search", parameters: song) else { return nil }
+        let candidates = try decoder.decode([Record].self, from: data)
+            .filter {
+                !$0.instrumental && abs($0.duration - duration) <= 2 &&
+                $0.trackName.caseInsensitiveCompare(title) == .orderedSame &&
+                $0.artistName?.caseInsensitiveCompare(artist) == .orderedSame
+            }
+            .sorted { abs($0.duration - duration) < abs($1.duration - duration) }
+        for candidate in candidates {
+            try Task.checkCancellation()
+            if let lyrics = Self.parse(candidate) { return lyrics }
+        }
+        return nil
+    }
+
+    private static func parse(_ record: Record) -> Lyrics? {
+        guard let lrc = record.syncedLyrics, lrc.utf8.count <= 1_000_000 else { return nil }
         return try? Lyrics.parse(lrc, fallbackTitle: record.trackName)
     }
 
-    private func requestLyrics(parameters: [URLQueryItem]) async throws -> Data? {
+    private func requestLyrics(path: String, parameters: [URLQueryItem]) async throws -> Data? {
+        try Task.checkCancellation()
         guard retryAfter <= Date() else { throw Failure.rateLimited }
-        var url = URLComponents(string: "https://lrclib.net/api/get")!
+        var url = URLComponents(string: "https://lrclib.net")!
+        url.path = path
         url.queryItems = parameters
         url.percentEncodedQuery = url.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
 
         var request = URLRequest(url: url.url!, timeoutInterval: 10)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3"
-        request.setValue("LyricFloat/\(version) (https://github.com/TristanSibug/lyric-float)", forHTTPHeaderField: "User-Agent")
+        request.setValue("LyricFloat/\(version) (https://github.com/TristanSibug/LyricFloat)", forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await session.data(for: request)
         guard let response = response as? HTTPURLResponse else { throw Failure.unavailable }

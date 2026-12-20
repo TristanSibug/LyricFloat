@@ -26,7 +26,7 @@ final class OverlayModel: ObservableObject {
     var canConnectSpotify: Bool { spotify.isConfigured }
     var canDisconnectSpotify: Bool { !isConnectingSpotify && (isSpotifyConnected || spotify.hasSavedConnection) }
     var hasLyrics: Bool { lyrics != nil }
-    var canShowLockScreenLyrics: Bool { hasLyrics && isSpotifyConnected && spotifyStatus == nil }
+    var canStartLyricsDisplay: Bool { hasLyrics && isSpotifyConnected && spotifyStatus == nil }
 
     private var foreground = false
     private var playbackDisplayObservation: AnyCancellable?
@@ -77,12 +77,14 @@ final class OverlayModel: ObservableObject {
         if liveActivity.isActive {
             lockedLyrics.stop()
             liveActivity.stop()
-        } else if canShowLockScreenLyrics {
+        } else if canStartLyricsDisplay {
             liveActivity.start(lockScreenState(line: currentLine), lastPlaybackSample: lastPlaybackSample)
             if #available(iOS 26.0, *), liveActivity.isActive {
                 lockedLyrics.start(at: CACurrentMediaTime()) { [weak liveActivity] in
                     liveActivity?.stop()
                 }
+                // A failed background request must not leave a stale card behind.
+                if !lockedLyrics.isActive { liveActivity.stop() }
             }
         }
     }
@@ -137,11 +139,10 @@ final class OverlayModel: ObservableObject {
             spotifyStatus = error.localizedDescription
             return
         }
+        player.stop()
         liveActivity.stop()
         lockedLyrics.stop()
         isSpotifyConnected = false
-        spotifyPoll?.cancel()
-        spotifyPoll = nil
         lastPlaybackSample = nil
         setSpotifyTrack(nil)
         spotifyStatus = nil
@@ -151,7 +152,13 @@ final class OverlayModel: ObservableObject {
 
     private func updateSpotifyActivity() {
         spotify.setActivity(foreground: foreground, showingLyrics: showingLyrics)
-        startPollingIfNeeded()
+        if shouldPoll {
+            startPollingIfNeeded()
+        } else {
+            // A sleeping poll must not delay the first sample after returning to the app.
+            spotifyPoll?.cancel()
+            spotifyPoll = nil
+        }
         updatePlaybackClock()
     }
 
@@ -185,7 +192,7 @@ final class OverlayModel: ObservableObject {
     }
 
     private func startPollingIfNeeded() {
-        guard shouldPoll, spotifyPoll == nil else { return }
+        guard spotifyPoll == nil else { return }
         spotifyPoll = Task { [weak self] in
             while !Task.isCancelled {
                 guard let delay = await self?.pollSpotifyIfNeeded() else { break }
@@ -286,7 +293,7 @@ final class OverlayModel: ObservableObject {
         if self.position != position { self.position = position }
         player.setPaused(startedAt == nil)
 
-        if player.isActive, isSpotifyConnected, let spotifyStatus {
+        if isSpotifyConnected, let spotifyStatus {
             render(current: spotifyStatus, next: nil, at: now, forceFrame: forceFrame)
             return
         }

@@ -189,7 +189,7 @@ private struct FloatingControls: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(ThemedButtonStyle(theme: theme))
-            .disabled(player.isStarting || (!player.isActive && (!player.isPossible || !model.hasLyrics)))
+            .disabled(player.isStarting || (!player.isActive && (!player.isPossible || !model.canStartLyricsDisplay)))
 
             if !player.isSupported {
                 Text("Picture in Picture is unavailable on this device.")
@@ -209,8 +209,8 @@ private struct FloatingControls: View {
                     .background(theme.surface, in: RoundedRectangle(cornerRadius: 16))
             }
             .buttonStyle(.plain)
-            .disabled(!liveActivity.isActive && !model.canShowLockScreenLyrics)
-            .opacity(liveActivity.isActive || model.canShowLockScreenLyrics ? 1 : 0.45)
+            .disabled(!liveActivity.isActive && !model.canStartLyricsDisplay)
+            .opacity(liveActivity.isActive || model.canStartLyricsDisplay ? 1 : 0.45)
 
             if let message = liveActivity.message ?? lockedLyrics.message {
                 Text(message)
@@ -263,6 +263,10 @@ private struct TimingAdjustmentView: View {
                     }
                     .accessibilityLabel("Timing adjustment")
                     .listRowBackground(theme.surface)
+
+                    Button("Reset to zero") { model.adjust(to: 0) }
+                        .disabled(model.adjustment == 0)
+                        .listRowBackground(theme.surface)
                 } footer: {
                     Text("A positive value shows lyrics earlier.")
                         .foregroundStyle(theme.secondary)
@@ -270,6 +274,9 @@ private struct TimingAdjustmentView: View {
             }
             .scrollContentBackground(.hidden)
             .background(theme.backdrop.ignoresSafeArea())
+            .onChange(of: model.hasLyrics) { _, hasLyrics in
+                if !hasLyrics { dismiss() }
+            }
             .navigationTitle("Timing adjustment")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -23,6 +23,7 @@ final class FloatingPlayer: NSObject, ObservableObject, AVPictureInPictureContro
     private var possibilityObservation: NSKeyValueObservation?
     private nonisolated let playbackPaused = OSAllocatedUnfairLock(initialState: true)
     private var audioSessionActive = false
+    private var stopWhenStarted = false
 
     override init() {
         super.init()
@@ -50,7 +51,7 @@ final class FloatingPlayer: NSObject, ObservableObject, AVPictureInPictureContro
         guard let controller, !isStarting else { return }
         errorMessage = nil
         if controller.isPictureInPictureActive {
-            controller.stopPictureInPicture()
+            stop()
             return
         }
         guard controller.isPictureInPicturePossible else { return }
@@ -64,6 +65,13 @@ final class FloatingPlayer: NSObject, ObservableObject, AVPictureInPictureContro
             controller.startPictureInPicture()
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    func stop() {
+        stopWhenStarted = isStarting
+        if controller?.isPictureInPictureActive == true {
+            controller?.stopPictureInPicture()
         }
     }
 
@@ -197,6 +205,7 @@ final class FloatingPlayer: NSObject, ObservableObject, AVPictureInPictureContro
         Task { @MainActor [weak self] in
             self?.isStarting = false
             self?.isActive = true
+            if self?.stopWhenStarted == true { self?.stop() }
         }
     }
 
@@ -206,6 +215,7 @@ final class FloatingPlayer: NSObject, ObservableObject, AVPictureInPictureContro
         Task { @MainActor [weak self] in
             self?.isStarting = false
             self?.isActive = false
+            self?.stopWhenStarted = false
             self?.releaseAudioSession()
         }
     }
@@ -218,6 +228,7 @@ final class FloatingPlayer: NSObject, ObservableObject, AVPictureInPictureContro
         Task { @MainActor [weak self] in
             self?.isStarting = false
             self?.isActive = false
+            self?.stopWhenStarted = false
             self?.releaseAudioSession()
             self?.errorMessage = message
         }
