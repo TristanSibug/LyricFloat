@@ -3,6 +3,12 @@ import Foundation
 import QuartzCore
 import UIKit
 
+// Only the progress bar needs to redraw on every playback tick.
+@MainActor
+final class PlaybackProgress: ObservableObject {
+    @Published fileprivate(set) var position: TimeInterval = 0
+}
+
 @MainActor
 final class OverlayModel: ObservableObject {
     let player = FloatingPlayer()
@@ -15,7 +21,7 @@ final class OverlayModel: ObservableObject {
     @Published private(set) var title: String?
     @Published private(set) var artist: String?
     @Published private(set) var duration: TimeInterval = 0
-    @Published private(set) var position: TimeInterval = 0
+    let progress = PlaybackProgress()
     @Published private(set) var currentLine = "Connect Spotify to see lyrics"
     @Published private(set) var adjustment: TimeInterval = 0
 
@@ -290,7 +296,7 @@ final class OverlayModel: ObservableObject {
             startedAt = nil
         }
         let position = min(elapsed, duration)
-        if self.position != position { self.position = position }
+        if progress.position != position { progress.position = position }
         player.setPaused(startedAt == nil)
 
         if isSpotifyConnected, let spotifyStatus {

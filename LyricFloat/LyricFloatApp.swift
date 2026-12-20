@@ -21,6 +21,7 @@ private struct OverlayView: View {
     @StateObject private var model = OverlayModel()
     @AppStorage("lyricFloat.theme") private var themeID = LyricTheme.defaultID
     @AppStorage("lyricFloat.font") private var lyricFont = LyricFont.system
+    @State private var showingOptions = false
     @State private var panel: Panel?
     @Environment(\.scenePhase) private var scenePhase
 
@@ -50,6 +51,34 @@ private struct OverlayView: View {
             .padding(.bottom, 18)
             .frame(maxWidth: 480)
             .frame(maxWidth: .infinity)
+        }
+        .scrollDisabled(showingOptions)
+        .accessibilityHidden(showingOptions)
+        .overlay(alignment: .top) {
+            if showingOptions {
+                // The menu is part of this view, so opening a sheet never has
+                // to compete with a system menu dismissal.
+                ZStack(alignment: .top) {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { showingOptions = false }
+                        .accessibilityHidden(true)
+
+                    ViewThatFits(in: .vertical) {
+                        options.fixedSize(horizontal: false, vertical: true)
+                        ScrollView { options }
+                    }
+                    .frame(maxWidth: 280)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+                    .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
+                    .frame(maxWidth: 480, alignment: .trailing)
+                    .padding(.horizontal, 22)
+                    .padding(.top, 78)
+                    .padding(.bottom, 12)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityAction(.escape) { showingOptions = false }
+                }
+            }
         }
         .foregroundStyle(theme.foreground)
         .background(theme.backdrop.ignoresSafeArea())
@@ -117,26 +146,55 @@ private struct OverlayView: View {
             }
 
             Spacer()
-            Menu {
-                Button("Theme", systemImage: "paintpalette") { panel = .themes }
-                Button("App Icon", systemImage: "app") { panel = .appIcon }
-                Button("Font", systemImage: "textformat") { panel = .font }
-                if model.hasLyrics {
-                    Button("Timing adjustment", systemImage: "clock") { panel = .timing }
-                }
-                if model.canDisconnectSpotify {
-                    Button("Disconnect Spotify", systemImage: "link.badge.minus", role: .destructive,
-                           action: model.disconnectSpotify)
-                }
+            Button {
+                showingOptions = true
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(theme.foreground)
                     .frame(width: 44, height: 44)
                     .background(theme.surface, in: Circle())
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .accessibilityLabel("Options")
         }
+    }
+
+    private var options: some View {
+        VStack(spacing: 0) {
+            option("Theme", icon: "paintpalette") { panel = .themes }
+            option("App Icon", icon: "app") { panel = .appIcon }
+            option("Font", icon: "textformat") { panel = .font }
+            if model.hasLyrics {
+                option("Timing adjustment", icon: "clock") { panel = .timing }
+            }
+            if model.canDisconnectSpotify {
+                Divider()
+                option("Disconnect Spotify", icon: "link.badge.minus", role: .destructive,
+                       action: model.disconnectSpotify)
+            }
+        }
+        .padding(8)
+    }
+
+    private func option(_ title: String, icon: String, role: ButtonRole? = nil,
+                        action: @escaping () -> Void) -> some View {
+        Button(role: role) {
+            showingOptions = false
+            action()
+        } label: {
+            HStack {
+                Text(title)
+                Spacer()
+                Image(systemName: icon)
+            }
+            .foregroundStyle(role == .destructive ? Color.red : theme.foreground)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func track(title: String) -> some View {
@@ -165,20 +223,7 @@ private struct FloatingControls: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if model.duration > 0 {
-                VStack(spacing: 6) {
-                    ProgressView(value: model.position, total: model.duration)
-                        .accessibilityLabel("Playback position")
-                        .accessibilityValue("\(format(model.position)) of \(format(model.duration))")
-
-                    HStack {
-                        Text(format(model.position))
-                        Spacer()
-                        Text(format(model.duration))
-                    }
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(theme.secondary)
-                    .accessibilityHidden(true)
-                }
+                PlaybackProgressView(progress: model.progress, duration: model.duration, theme: theme)
             }
 
             Button {
@@ -217,6 +262,30 @@ private struct FloatingControls: View {
                     .font(.footnote)
                     .foregroundStyle(theme.secondary)
             }
+        }
+    }
+}
+
+@MainActor
+private struct PlaybackProgressView: View {
+    @ObservedObject var progress: PlaybackProgress
+    let duration: TimeInterval
+    let theme: LyricTheme
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ProgressView(value: progress.position, total: duration)
+                .accessibilityLabel("Playback position")
+                .accessibilityValue("\(format(progress.position)) of \(format(duration))")
+
+            HStack {
+                Text(format(progress.position))
+                Spacer()
+                Text(format(duration))
+            }
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(theme.secondary)
+            .accessibilityHidden(true)
         }
     }
 
