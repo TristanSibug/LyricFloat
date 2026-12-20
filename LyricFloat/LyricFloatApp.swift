@@ -24,6 +24,7 @@ private struct OverlayView: View {
     @State private var showingOptions = false
     @State private var panel: Panel?
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var theme: LyricTheme { LyricTheme.find(themeID) }
 
@@ -55,30 +56,27 @@ private struct OverlayView: View {
         .scrollDisabled(showingOptions)
         .accessibilityHidden(showingOptions)
         .overlay(alignment: .top) {
-            if showingOptions {
-                // The menu is part of this view, so opening a sheet never has
-                // to compete with a system menu dismissal.
-                ZStack(alignment: .top) {
+            ZStack(alignment: .top) {
+                if showingOptions {
                     Color.clear
                         .contentShape(Rectangle())
                         .onTapGesture { showingOptions = false }
                         .accessibilityHidden(true)
+                        .transition(.identity)
 
-                    ViewThatFits(in: .vertical) {
-                        options.fixedSize(horizontal: false, vertical: true)
-                        ScrollView { options }
-                    }
-                    .frame(maxWidth: 280)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
-                    .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
-                    .frame(maxWidth: 480, alignment: .trailing)
-                    .padding(.horizontal, 22)
-                    .padding(.top, 78)
-                    .padding(.bottom, 12)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityAction(.escape) { showingOptions = false }
+                    optionsPanel
+                        .transition(reduceMotion ? .opacity :
+                            .scale(scale: 0.94, anchor: .topTrailing).combined(with: .opacity))
+                        .frame(maxWidth: 480, alignment: .trailing)
+                        .padding(.horizontal, 22)
+                        .padding(.top, 78)
+                        .padding(.bottom, 12)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityAction(.escape) { showingOptions = false }
                 }
             }
+            // Limit the transition to the overlay so a tap can present its sheet immediately.
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : .snappy(duration: 0.22), value: showingOptions)
         }
         .foregroundStyle(theme.foreground)
         .background(theme.backdrop.ignoresSafeArea())
@@ -149,15 +147,37 @@ private struct OverlayView: View {
             Button {
                 showingOptions = true
             } label: {
-                Image(systemName: "ellipsis")
+                let icon = Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(theme.foreground)
                     .frame(width: 44, height: 44)
-                    .background(theme.surface, in: Circle())
                     .contentShape(Rectangle())
+                if #available(iOS 26.0, *) {
+                    icon.glassEffect(.regular.interactive(), in: Circle())
+                } else {
+                    icon.background(theme.surface, in: Circle())
+                }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Options")
+        }
+    }
+
+    @ViewBuilder
+    private var optionsPanel: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let content = ViewThatFits(in: .vertical) {
+            options.fixedSize(horizontal: false, vertical: true)
+            ScrollView { options }
+        }
+        .frame(maxWidth: 280)
+
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: shape)
+        } else {
+            content
+                .background(.regularMaterial, in: shape)
+                .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
         }
     }
 
