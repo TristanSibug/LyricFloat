@@ -177,7 +177,8 @@ final class FloatingPlayer: NSObject, ObservableObject, AVPictureInPictureContro
             }
         }
 
-        let showHeader = settings.layout == .immersive && frame.title != nil
+        let showProgress = settings.layout == .immersive && frame.title != nil
+        let showHeader = showProgress && settings.showPipHeader
         if showHeader, let title = frame.title {
             var x: CGFloat = 38
             if let image = frame.artwork?.image {
@@ -193,6 +194,8 @@ final class FloatingPlayer: NSObject, ObservableObject, AVPictureInPictureContro
             (title as NSString).draw(in: CGRect(x: x, y: 21, width: frameSize.width - x - 38, height: 32),
                                      withAttributes: [.font: UIFont.systemFont(ofSize: 24, weight: .semibold),
                                                       .foregroundColor: secondary, .paragraphStyle: style])
+        }
+        if showProgress {
             secondary.withAlphaComponent(0.22).setFill()
             context.fill(CGRect(x: 0, y: bounds.maxY - 6, width: bounds.width, height: 6))
             foreground.setFill()

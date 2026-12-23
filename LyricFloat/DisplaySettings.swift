@@ -20,7 +20,12 @@ struct DisplaySettings: Codable, Equatable {
     var albumColors = true
     var window: Window = .theme
     var lines = 2
-    var highlightWords = true
+    // Beta 1 stored the other settings without a PiP header preference.
+    private var pipHeader: Bool?
+    var showPipHeader: Bool {
+        get { pipHeader ?? true }
+        set { pipHeader = newValue }
+    }
 
     private static let key = "lyricFloat.display.v2"
     static func load() -> Self {
@@ -51,7 +56,6 @@ struct DisplaySettingsView: View {
                     .pickerStyle(.segmented)
                     if settings.layout == .immersive {
                         Toggle("Album colors", isOn: $settings.albumColors)
-                        Toggle("Highlight timed words", isOn: $settings.highlightWords)
                     }
                 }
                 Section("Lyrics") {
@@ -63,16 +67,26 @@ struct DisplaySettingsView: View {
                     .pickerStyle(.segmented)
                     Toggle("Center lyrics", isOn: $settings.centered)
                 }
-                Section("Floating window") {
+                Section {
+                    if settings.layout == .immersive {
+                        Toggle("Show album art and song title", isOn: $settings.showPipHeader)
+                    }
                     Picker("Background", selection: $settings.window) {
                         Text("Theme").tag(DisplaySettings.Window.theme)
                         Text("OLED black").tag(DisplaySettings.Window.black)
                         Text("Album tint").tag(DisplaySettings.Window.album)
                     }
-                    Picker("Lyric lines", selection: $settings.lines) {
-                        ForEach(1...3, id: \.self) { count in Text("\(count)").tag(count) }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Lyric lines")
+                        Picker("Lyric lines", selection: $settings.lines) {
+                            ForEach(1...3, id: \.self) { count in Text("\(count)").tag(count) }
+                        }
+                        .pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
+                } header: {
+                    Text("Floating window")
+                } footer: {
+                    Text("1 shows the current line. 2 adds the next line. 3 also shows the previous line.")
                 }
             }
             .navigationTitle("Display")

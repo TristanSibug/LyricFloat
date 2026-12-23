@@ -78,14 +78,13 @@ struct LyricsTests {
         [00:02][00:07]<00:02>One <00:02.75>two<00:03>
         [00:10]Only a line
         """, fallbackTitle: "")
-        precondition(enhanced.cues[0].words.map(\.text) == ["One ", "two"])
-        precondition(enhanced.cues[0].words.map(\.time) == [1.75, 2.5])
-        precondition(enhanced.cues[1].words.map(\.time) == [6.75, 7.5])
-        precondition(enhanced.cues[2].words.isEmpty)
+        precondition(enhanced.cues.map(\.text) == ["One two", "One two", "Only a line"])
+        precondition(enhanced.cues.map(\.time) == [1.75, 6.75, 9.75])
+        precondition(enhanced.index(at: 2.5) == 0 && enhanced.index(at: 7.5) == 1)
         precondition(enhanced.cues[1].seekPosition(adjustment: 0.25, duration: 10) == 6.5)
         precondition(enhanced.cues[0].seekPosition(adjustment: 3, duration: 10) == 0)
         precondition(enhanced.cues[2].seekPosition(adjustment: -1, duration: 10) < 10)
-        print("Timed lyrics, repeated words and adjusted seeking passed")
+        print("Line timing, inline timestamp removal and adjusted seeking passed")
 
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [CatalogStub.self]

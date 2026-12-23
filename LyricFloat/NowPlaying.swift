@@ -270,20 +270,14 @@ private struct ScrollingLyrics: View {
         let active = model.activeIndex == index
         let centered = model.settings.centered
         let canSeek = model.permissions.seek && model.canControl
-        let label = Group {
-            if active && model.settings.highlightWords && !cue.words.isEmpty {
-                TimedWords(cue: cue, progress: model.progress, adjustment: model.adjustment, color: theme.foreground)
-            } else {
-                Text(cue.text.isEmpty ? "♪" : cue.text)
-                    .foregroundStyle(theme.foreground.opacity(active ? 1 : 0.58))
-            }
-        }
-        .font(Font(font.uiFont(size: baseSize * model.settings.size.scale, weight: .bold)))
-        .multilineTextAlignment(centered ? .center : .leading)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: centered ? .center : .leading)
-        .contentShape(Rectangle())
-        .accessibilityAddTraits(active ? .isSelected : [])
+        let label = Text(cue.text.isEmpty ? "♪" : cue.text)
+            .foregroundStyle(theme.foreground.opacity(active ? 1 : 0.58))
+            .font(Font(font.uiFont(size: baseSize * model.settings.size.scale, weight: .bold)))
+            .multilineTextAlignment(centered ? .center : .leading)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: centered ? .center : .leading)
+            .contentShape(Rectangle())
+            .accessibilityAddTraits(active ? .isSelected : [])
 
         return Group {
             if canSeek {
@@ -297,22 +291,5 @@ private struct ScrollingLyrics: View {
                 label
             }
         }
-    }
-}
-
-private struct TimedWords: View {
-    let cue: LyricCue
-    @ObservedObject var progress: PlaybackProgress
-    let adjustment: TimeInterval
-    let color: Color
-
-    var body: some View {
-        var result = AttributedString()
-        for word in cue.words {
-            var part = AttributedString(word.text)
-            part.foregroundColor = color.opacity(progress.position + adjustment >= word.time ? 1 : 0.65)
-            result.append(part)
-        }
-        return Text(result)
     }
 }

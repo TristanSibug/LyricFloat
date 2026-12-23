@@ -7,23 +7,11 @@ struct LyricFloatLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: LyricActivityAttributes.self) { context in
             let theme = LyricTheme.find(context.state.themeID)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Cover(state: context.state, size: 28)
-                    Text(context.state.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Spacer(minLength: 0)
-                    StatusIcon(context: context)
-                }
-                .foregroundStyle(theme.secondary)
-                ActivityLyrics(context: context, theme: theme)
-                if let fraction = context.state.fraction, !context.isStale {
-                    ProgressView(value: fraction).tint(theme.highlight)
-                }
-            }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
-            .activityBackgroundTint(theme.surface)
-            .activitySystemActionForegroundColor(theme.foreground)
+            ActivityLyrics(context: context, theme: theme)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .activityBackgroundTint(theme.surface)
+                .activitySystemActionForegroundColor(theme.foreground)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.center) {

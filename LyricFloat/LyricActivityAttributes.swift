@@ -11,7 +11,6 @@ struct LyricActivityAttributes: ActivityAttributes {
         var artwork: Data?
         let centered: Bool?
         let fontScale: Double?
-        let fraction: Double?
         let playing: Bool?
 
         func sizedForActivity() -> Self {

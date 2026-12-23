@@ -10,7 +10,7 @@ Lyric Float requests timed lyrics directly from LRCLIB over HTTPS. The request i
 
 ## Information stored on your iPhone
 
-Lyric Float saves your layout, floating window, theme, and font preferences on your iPhone. Your Home Screen icon selection is handled by iOS. When you enable floating lyrics or Lock Screen lyrics, iOS can display lyrics, track details, progress, and a small copy of the album artwork on that surface. Lyric Float derives album colors on your iPhone.
+Lyric Float saves your layout, floating window, theme, and font preferences on your iPhone. Your Home Screen icon selection is handled by iOS. The Lock Screen lyrics card shows the current and upcoming lines. The Dynamic Island can also show track details and album art. In Immersive mode, the floating window shows playback progress and can include album art and the song title. Lyric Float derives album colors on your iPhone.
 
 ## Disconnect Spotify
 

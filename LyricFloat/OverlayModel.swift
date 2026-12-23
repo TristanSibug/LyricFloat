@@ -450,7 +450,6 @@ final class OverlayModel: ObservableObject {
             artwork: artwork?.thumbnail,
             centered: settings.centered,
             fontScale: Double(settings.size.scale),
-            fraction: duration > 0 ? min(1, clockPosition / duration) : 0,
             playing: isPlaying
         )
     }
