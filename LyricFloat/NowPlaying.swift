@@ -26,6 +26,7 @@ struct NowPlaying: View {
     let theme: LyricTheme
     let font: LyricFont
     let timing: () -> Void
+    let customize: () -> Void
 
     var body: some View {
         ViewThatFits(in: .vertical) {
@@ -100,14 +101,18 @@ struct NowPlaying: View {
                 .id(model.trackID)
             HStack(spacing: 4) {
                 Button(action: timing) {
-                    Label(String(format: "%+.2fs", model.adjustment), systemImage: "clock")
-                        .font(.caption.weight(.semibold).monospacedDigit())
-                        .frame(minHeight: 44)
+                    ViewThatFits(in: .horizontal) {
+                        Label(String(format: "%+.2fs", model.adjustment), systemImage: "clock")
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .fixedSize()
+                        Image(systemName: "clock")
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .disabled(!model.hasLyrics)
                 .accessibilityLabel("Timing adjustment")
                 .accessibilityValue("\(model.adjustment) seconds")
-                Spacer(minLength: 0)
                 transportButton("Previous track", "backward.end.fill", enabled: model.permissions.previous) {
                     model.send(.previous)
                 }
@@ -123,7 +128,12 @@ struct NowPlaying: View {
                 transportButton("Next track", "forward.end.fill", enabled: model.permissions.next) {
                     model.send(.next)
                 }
-                Spacer(minLength: 0)
+                Button(action: customize) {
+                    Image(systemName: "textformat.size")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Display settings")
             }
             .buttonStyle(.plain)
         }

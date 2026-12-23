@@ -34,9 +34,8 @@ private struct OverlayView: View {
                 VStack(spacing: 12) {
                     header
                     NowPlaying(model: model, player: model.player, liveActivity: model.liveActivity,
-                               lockedLyrics: model.lockedLyrics, theme: theme, font: lyricFont) {
-                        panel = .timing
-                    }
+                               lockedLyrics: model.lockedLyrics, theme: theme, font: lyricFont,
+                               timing: { panel = .timing }, customize: { panel = .display })
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)

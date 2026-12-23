@@ -89,6 +89,8 @@ struct Lyrics: Sendable {
             }
             let text = content.replacing(wordStamp, with: "").trimmingCharacters(in: .whitespaces)
             // An enhanced LRC line can repeat. Its word times refer to the first occurrence.
+            // Bound expansion when an untrusted row repeats many word timestamps.
+            guard times.count <= 100_000 / max(1, words.count) else { continue }
             for time in times {
                 let shifted = words.count > 1 ? words.map {
                     LyricCue.Word(time: $0.time + (time - firstTime), text: $0.text)

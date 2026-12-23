@@ -13,7 +13,8 @@ final class LyricLiveActivity: ObservableObject {
     private var activity: Session?
     private var stateTask: Task<Void, Never>?
     private var updateTask: Task<Void, Never>?
-    private var lastContent: ActivityContent<State>?
+    private var lastState: State?
+    private var lastExpiry: Date?
     private var pendingContent: ActivityContent<State>?
 
     init() {
@@ -40,7 +41,8 @@ final class LyricLiveActivity: ObservableObject {
         do {
             let newActivity = try Session.request(attributes: LyricActivityAttributes(), content: content)
             attach(newActivity)
-            lastContent = content
+            lastState = state
+            lastExpiry = content.staleDate
         } catch {
             message = "Couldn’t start Lock Screen lyrics. Try again while Lyric Float is open."
         }
@@ -55,14 +57,15 @@ final class LyricLiveActivity: ObservableObject {
 
     func publish(_ state: State, lastPlaybackSample: Date?) {
         guard let activity else { return }
-        let content = content(for: state, lastPlaybackSample: lastPlaybackSample)
-        if let lastContent, lastContent.state == state,
-           let previousExpiry = lastContent.staleDate, let expiry = content.staleDate,
+        if lastState == state,
+           let previousExpiry = lastExpiry, let expiry = lastPlaybackSample?.addingTimeInterval(15),
            expiry.timeIntervalSince(previousExpiry) >= 0, expiry.timeIntervalSince(previousExpiry) < 8 {
             return
         }
 
-        lastContent = content
+        let content = content(for: state, lastPlaybackSample: lastPlaybackSample)
+        lastState = state
+        lastExpiry = content.staleDate
         pendingContent = content
         guard updateTask == nil else { return }
         updateTask = Task { [weak self] in
@@ -75,7 +78,7 @@ final class LyricLiveActivity: ObservableObject {
     }
 
     private func content(for state: State, lastPlaybackSample: Date?) -> ActivityContent<State> {
-        ActivityContent(state: state, staleDate: lastPlaybackSample?.addingTimeInterval(15) ?? .distantPast)
+        ActivityContent(state: state.sizedForActivity(), staleDate: lastPlaybackSample?.addingTimeInterval(15) ?? .distantPast)
     }
 
     private func attach(_ activity: Session) {
@@ -100,6 +103,7 @@ final class LyricLiveActivity: ObservableObject {
         updateTask?.cancel()
         updateTask = nil
         pendingContent = nil
-        lastContent = nil
+        lastState = nil
+        lastExpiry = nil
     }
 }
