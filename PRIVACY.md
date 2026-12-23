@@ -2,7 +2,7 @@
 
 ## Spotify connection
 
-When you choose **Connect Spotify**, the Spotify app handles authorization. Lyric Float uses Spotify App Remote to read the current track and playback position so it can display lyrics in time with the song. Lyric Float saves the Spotify authorization token in the iPhone’s Keychain so it can reconnect when you reopen the app. [Spotify Privacy Policy](https://www.spotify.com/legal/privacy-policy/)
+When you choose **Connect Spotify**, the Spotify app handles authorization. Lyric Float uses Spotify App Remote to read the current track and playback position so it can display lyrics in time with the song. Lyric Float requests album artwork and playback permissions from the Spotify app. When you use the playback controls or tap a timed lyric, it sends the corresponding command to Spotify. Lyric Float saves the Spotify authorization token in the iPhone’s Keychain so it can reconnect when you reopen the app. [Spotify Privacy Policy](https://www.spotify.com/legal/privacy-policy/)
 
 ## Lyric lookup
 
@@ -10,7 +10,7 @@ Lyric Float requests timed lyrics directly from LRCLIB over HTTPS. The request i
 
 ## Information stored on your iPhone
 
-Lyric Float saves your theme and font preferences on your iPhone. Your Home Screen icon selection is handled by iOS. When you enable floating lyrics or Lock Screen lyrics, iOS displays the current lyrics on that surface.
+Lyric Float saves your layout, floating window, theme, and font preferences on your iPhone. Your Home Screen icon selection is handled by iOS. When you enable floating lyrics or Lock Screen lyrics, iOS can display lyrics, track details, progress, and a small copy of the album artwork on that surface. Lyric Float derives album colors on your iPhone.
 
 ## Disconnect Spotify
 

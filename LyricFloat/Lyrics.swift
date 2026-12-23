@@ -3,6 +3,15 @@ import Foundation
 struct LyricCue: Sendable {
     let time: TimeInterval
     let text: String
+    struct Word: Sendable {
+        let time: TimeInterval
+        let text: String
+    }
+    let words: [Word]
+
+    func seekPosition(adjustment: TimeInterval, duration: TimeInterval) -> TimeInterval {
+        min(max(0, duration - 0.001), max(0, time - adjustment))
+    }
 }
 
 struct Lyrics: Sendable {
@@ -27,7 +36,7 @@ struct Lyrics: Sendable {
 
     static func parse(_ lrc: String, fallbackTitle: String) throws -> Lyrics {
         let lineStamp = #/\[(\d{1,4}):([0-5]\d)(?:[.:](\d{1,3}))?\]/#
-        let wordStamp = #/<\d{1,4}:[0-5]\d(?:[.:]\d{1,3})?>/#
+        let wordStamp = #/<(\d{1,4}):([0-5]\d)(?:[.:](\d{1,3}))?>/#
         var title = fallbackTitle
         var offset = 0.0
         var cues: [LyricCue] = []
@@ -60,10 +69,32 @@ struct Lyrics: Sendable {
                 times.append(minuteValue * 60 + secondValue + fractionalSeconds)
             }
 
-            let text = String(line[textStart...])
-                .replacing(wordStamp, with: "")
-                .trimmingCharacters(in: .whitespaces)
-            cues.append(contentsOf: times.map { LyricCue(time: $0, text: text) })
+            guard let firstTime = times.first else { continue }
+            let content = String(line[textStart...]).trimmingCharacters(in: .whitespaces)
+            let markers = content.matches(of: wordStamp)
+            var words: [LyricCue.Word] = []
+            var start = content.startIndex
+            var wordTime = firstTime
+            for marker in markers {
+                if start < marker.range.lowerBound {
+                    words.append(.init(time: wordTime, text: String(content[start..<marker.range.lowerBound])))
+                }
+                let (_, minutes, seconds, fraction) = marker.output
+                let partial = fraction.flatMap { Double("0." + String($0)) } ?? 0
+                wordTime = (Double(minutes) ?? 0) * 60 + (Double(seconds) ?? 0) + partial
+                start = marker.range.upperBound
+            }
+            if !markers.isEmpty, start < content.endIndex {
+                words.append(.init(time: wordTime, text: String(content[start...])))
+            }
+            let text = content.replacing(wordStamp, with: "").trimmingCharacters(in: .whitespaces)
+            // An enhanced LRC line can repeat. Its word times refer to the first occurrence.
+            for time in times {
+                let shifted = words.count > 1 ? words.map {
+                    LyricCue.Word(time: $0.time + (time - firstTime), text: $0.text)
+                } : []
+                cues.append(LyricCue(time: time, text: text, words: shifted))
+            }
         }
 
         guard cues.contains(where: { !$0.text.isEmpty }) else { throw LRCError.noTimedLyrics }
@@ -76,7 +107,8 @@ struct Lyrics: Sendable {
                 if cue.text.isEmpty { continue }
                 if timeline.last?.text.isEmpty == true { timeline.removeLast() }
             }
-            timeline.append(LyricCue(time: max(0, cue.time - offset), text: cue.text))
+            let words = cue.words.map { LyricCue.Word(time: max(0, $0.time - offset), text: $0.text) }
+            timeline.append(LyricCue(time: max(0, cue.time - offset), text: cue.text, words: words))
             previousTime = cue.time
         }
         return Lyrics(title: title, cues: timeline)

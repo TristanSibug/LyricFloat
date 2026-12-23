@@ -1,0 +1,308 @@
+import SwiftUI
+
+struct AlbumBackdrop: View {
+    let theme: LyricTheme
+    let artwork: AlbumArt?
+
+    var body: some View {
+        ZStack {
+            theme.backdrop
+            if let artwork {
+                RadialGradient(colors: [Color(uiColor: artwork.primary).opacity(theme.isLight ? 0.23 : 0.38), .clear],
+                               center: .topLeading, startRadius: 0, endRadius: 420)
+                RadialGradient(colors: [Color(uiColor: artwork.secondary).opacity(theme.isLight ? 0.19 : 0.32), .clear],
+                               center: .bottomTrailing, startRadius: 0, endRadius: 440)
+            }
+        }
+    }
+}
+
+@MainActor
+struct NowPlaying: View {
+    @ObservedObject var model: OverlayModel
+    @ObservedObject var player: FloatingPlayer
+    @ObservedObject var liveActivity: LyricLiveActivity
+    @ObservedObject var lockedLyrics: LockedLyricsSession
+    let theme: LyricTheme
+    let font: LyricFont
+    let timing: () -> Void
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content.frame(minHeight: 540) }
+        }
+    }
+
+    private var content: some View {
+        VStack(spacing: 12) {
+            if let title = model.title {
+                HStack(spacing: 12) {
+                    Group {
+                        if let image = model.artwork?.image {
+                            Image(uiImage: image).resizable().scaledToFill()
+                        } else {
+                            Image(systemName: "music.note").font(.title3)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(theme.highlight.opacity(0.18))
+                        }
+                    }
+                    .frame(width: 54, height: 54)
+                    .clipShape(.rect(cornerRadius: 12))
+                    .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title).font(.headline).lineLimit(2)
+                        if let artist = model.artist {
+                            Text(artist).font(.subheadline).foregroundStyle(theme.secondary).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if liveActivity.isActive {
+                        Label("Live", systemImage: "waveform").font(.caption.bold())
+                            .foregroundStyle(theme.highlight)
+                    }
+                }
+                .padding(12)
+                .background(theme.surface.opacity(0.65), in: RoundedRectangle(cornerRadius: 20))
+            }
+
+            Group {
+                if let lyrics = model.lyrics, model.spotifyStatus == nil {
+                    ScrollingLyrics(model: model, lyrics: lyrics, theme: theme, font: font)
+                        .id(model.trackID)
+                } else {
+                    VStack(spacing: 14) {
+                        Image(systemName: "music.note.list").font(.largeTitle)
+                        Text(model.currentLine).font(.headline).multilineTextAlignment(.center)
+                    }
+                    .foregroundStyle(theme.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .frame(minHeight: 160)
+
+            if model.duration > 0 {
+                transport
+            }
+            displayButtons
+            if let message = model.controlError ?? player.errorMessage ?? liveActivity.message ?? lockedLyrics.message {
+                Text(message).font(.footnote).foregroundStyle(theme.secondary)
+            } else if !player.isSupported {
+                Text("Picture in Picture is unavailable on this device.").font(.footnote)
+            }
+        }
+    }
+
+    private var transport: some View {
+        VStack(spacing: 0) {
+            SeekBar(progress: model.progress, duration: model.duration, theme: theme,
+                    enabled: model.canControl && model.permissions.seek) { model.send(.seek($0)) }
+                .id(model.trackID)
+            HStack(spacing: 4) {
+                Button(action: timing) {
+                    Label(String(format: "%+.2fs", model.adjustment), systemImage: "clock")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .frame(minHeight: 44)
+                }
+                .disabled(!model.hasLyrics)
+                .accessibilityLabel("Timing adjustment")
+                .accessibilityValue("\(model.adjustment) seconds")
+                Spacer(minLength: 0)
+                transportButton("Previous track", "backward.end.fill", enabled: model.permissions.previous) {
+                    model.send(.previous)
+                }
+                Button {
+                    model.send(model.isPlaying ? .pause : .resume)
+                } label: {
+                    Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.title3).foregroundStyle(theme.backdrop)
+                        .frame(width: 48, height: 48).background(theme.foreground, in: Circle())
+                }
+                .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
+                .disabled(!model.canControl)
+                transportButton("Next track", "forward.end.fill", enabled: model.permissions.next) {
+                    model.send(.next)
+                }
+                Spacer(minLength: 0)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24))
+    }
+
+    private func transportButton(_ title: String, _ icon: String, enabled: Bool,
+                                 action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.title3)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel(title)
+        .disabled(!enabled || !model.canControl)
+    }
+
+    private var displayButtons: some View {
+        HStack(spacing: 10) {
+            Button { player.toggle() } label: {
+                Label(player.isActive ? "Close float" : "Float lyrics",
+                      systemImage: player.isActive ? "pip.exit" : "pip.enter")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(ThemedButtonStyle(theme: theme))
+            .disabled(player.isStarting || (!player.isActive && (!player.isPossible || !model.canStartLyricsDisplay)))
+            Button(action: model.toggleLockScreenLyrics) {
+                Label(liveActivity.isActive ? "End live" : "Lock Screen",
+                      systemImage: liveActivity.isActive ? "lock.open" : "lock")
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(theme.surface, in: RoundedRectangle(cornerRadius: 16))
+            }
+            .buttonStyle(.plain)
+            .disabled(!liveActivity.isActive && !model.canStartLyricsDisplay)
+        }
+        .font(.subheadline.weight(.semibold))
+        .minimumScaleFactor(0.85)
+    }
+}
+
+private struct SeekBar: View {
+    @ObservedObject var progress: PlaybackProgress
+    let duration: TimeInterval
+    let theme: LyricTheme
+    let enabled: Bool
+    let seek: (TimeInterval) -> Void
+    @State private var dragging: Double?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            let position = min(dragging ?? progress.position, duration)
+            if enabled || dragging != nil {
+                Slider(value: Binding(get: { position }, set: { dragging = $0 }), in: 0...duration) { editing in
+                    if !editing, let value = dragging {
+                        dragging = nil
+                        if enabled { seek(value) }
+                    }
+                }
+                .accessibilityLabel("Playback position")
+                .accessibilityValue(time(position))
+            } else {
+                ProgressView(value: position, total: duration).frame(height: 32)
+            }
+            HStack {
+                Text(time(position))
+                Spacer()
+                Text(time(duration))
+            }
+            .font(.caption.monospacedDigit()).foregroundStyle(theme.secondary)
+        }
+    }
+
+    private func time(_ seconds: Double) -> String {
+        String(format: "%d:%02d", Int(seconds) / 60, Int(seconds) % 60)
+    }
+}
+
+@MainActor
+private struct ScrollingLyrics: View {
+    @ObservedObject var model: OverlayModel
+    let lyrics: Lyrics
+    let theme: LyricTheme
+    let font: LyricFont
+    @State private var browsing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .title2) private var baseSize: CGFloat = 25
+
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(lyrics.cues.indices, id: \.self) { index in
+                            row(index).id(index)
+                        }
+                    }
+                    .padding(.vertical, geometry.size.height * 0.34)
+                }
+                .scrollIndicators(.hidden)
+                .mask(LinearGradient(stops: [
+                    .init(color: .clear, location: 0), .init(color: .black, location: 0.09),
+                    .init(color: .black, location: 0.91), .init(color: .clear, location: 1)
+                ], startPoint: .top, endPoint: .bottom))
+                .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { _ in browsing = true })
+                .onChange(of: model.activeIndex, initial: true) { old, current in
+                    guard !browsing else { return }
+                    let destination = current ?? (model.progress.position >= lyrics.duration ? lyrics.cues.count - 1 : 0)
+                    withAnimation(reduceMotion || old == current ? nil : .easeInOut(duration: 0.32)) {
+                        proxy.scrollTo(destination, anchor: .center)
+                    }
+                }
+                .overlay(alignment: .bottom) {
+                    if browsing {
+                        Button {
+                            browsing = false
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                                proxy.scrollTo(model.activeIndex ?? 0, anchor: .center)
+                            }
+                        } label: {
+                            Label("Follow lyrics", systemImage: "scope").font(.subheadline.bold())
+                                .padding(.horizontal, 16).frame(minHeight: 44)
+                                .background(.thickMaterial, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(_ index: Int) -> some View {
+        let cue = lyrics.cues[index]
+        let active = model.activeIndex == index
+        let centered = model.settings.centered
+        let canSeek = model.permissions.seek && model.canControl
+        let label = Group {
+            if active && model.settings.highlightWords && !cue.words.isEmpty {
+                TimedWords(cue: cue, progress: model.progress, adjustment: model.adjustment, color: theme.foreground)
+            } else {
+                Text(cue.text.isEmpty ? "♪" : cue.text)
+                    .foregroundStyle(theme.foreground.opacity(active ? 1 : 0.58))
+            }
+        }
+        .font(Font(font.uiFont(size: baseSize * model.settings.size.scale, weight: .bold)))
+        .multilineTextAlignment(centered ? .center : .leading)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: centered ? .center : .leading)
+        .contentShape(Rectangle())
+        .accessibilityAddTraits(active ? .isSelected : [])
+
+        return Group {
+            if canSeek {
+                Button {
+                    browsing = false
+                    model.send(.seek(cue.seekPosition(adjustment: model.adjustment, duration: model.duration)))
+                } label: { label }
+                .buttonStyle(.plain)
+                .accessibilityHint("Seek to this lyric")
+            } else {
+                label
+            }
+        }
+    }
+}
+
+private struct TimedWords: View {
+    let cue: LyricCue
+    @ObservedObject var progress: PlaybackProgress
+    let adjustment: TimeInterval
+    let color: Color
+
+    var body: some View {
+        var result = AttributedString()
+        for word in cue.words {
+            var part = AttributedString(word.text)
+            part.foregroundColor = color.opacity(progress.position + adjustment >= word.time ? 1 : 0.65)
+            result.append(part)
+        }
+        return Text(result)
+    }
+}

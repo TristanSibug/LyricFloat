@@ -14,7 +14,7 @@ struct LyricFloatApp: App {
 @MainActor
 private struct OverlayView: View {
     private enum Panel: String, Identifiable {
-        case themes, appIcon, font, timing
+        case themes, appIcon, font, timing, display
         var id: String { rawValue }
     }
 
@@ -29,29 +29,22 @@ private struct OverlayView: View {
     private var theme: LyricTheme { LyricTheme.find(themeID) }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                header
-
-                if let title = model.title {
-                    track(title: title)
-                        .padding(.top, 6)
+        Group {
+            if immersive {
+                VStack(spacing: 12) {
+                    header
+                    NowPlaying(model: model, player: model.player, liveActivity: model.liveActivity,
+                               lockedLyrics: model.lockedLyrics, theme: theme, font: lyricFont) {
+                        panel = .timing
+                    }
                 }
-
-                LyricsPreview(player: model.player, theme: theme)
-                    .aspectRatio(720.0 / 320, contentMode: .fit)
-                    .clipShape(.rect(cornerRadius: 20))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(model.currentLine)
-
-                FloatingControls(model: model, player: model.player, liveActivity: model.liveActivity,
-                                 lockedLyrics: model.lockedLyrics, theme: theme)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
+            } else {
+                classic
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 26)
-            .padding(.bottom, 18)
-            .frame(maxWidth: 480)
-            .frame(maxWidth: .infinity)
         }
         .scrollDisabled(showingOptions)
         .accessibilityHidden(showingOptions)
@@ -79,7 +72,18 @@ private struct OverlayView: View {
             .animation(reduceMotion ? .easeOut(duration: 0.12) : .snappy(duration: 0.22), value: showingOptions)
         }
         .foregroundStyle(theme.foreground)
-        .background(theme.backdrop.ignoresSafeArea())
+        .background {
+            if immersive {
+                // AVKit needs its sample buffer layer mounted even while the reader is on top.
+                LyricsPreview(player: model.player, theme: theme)
+                    .aspectRatio(720.0 / 320, contentMode: .fit)
+                    .accessibilityHidden(true)
+                AlbumBackdrop(theme: theme, artwork: model.settings.albumColors ? model.artwork : nil)
+                    .ignoresSafeArea()
+            } else {
+                theme.backdrop.ignoresSafeArea()
+            }
+        }
         .tint(theme.highlight)
         .preferredColorScheme(theme.colorScheme)
         .onOpenURL { model.handleSpotifyCallback($0) }
@@ -95,6 +99,8 @@ private struct OverlayView: View {
         }
         .sheet(item: $panel) { panel in
             switch panel {
+            case .display:
+                DisplaySettingsView(settings: $model.settings, theme: theme)
             case .themes:
                 ThemePickerView(themeID: $themeID)
             case .appIcon:
@@ -105,6 +111,37 @@ private struct OverlayView: View {
                 TimingAdjustmentView(model: model, theme: theme)
                     .presentationDetents([.medium, .large])
             }
+        }
+    }
+
+    private var immersive: Bool {
+        model.isSpotifyConnected && model.settings.layout == .immersive
+    }
+
+    private var classic: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                header
+
+                if let title = model.title {
+                    track(title: title)
+                        .padding(.top, 6)
+                }
+
+                LyricsPreview(player: model.player, theme: theme)
+                    .aspectRatio(720.0 / 320, contentMode: .fit)
+                    .clipShape(.rect(cornerRadius: 20))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(model.currentLine)
+
+                FloatingControls(model: model, player: model.player, liveActivity: model.liveActivity,
+                                 lockedLyrics: model.lockedLyrics, theme: theme)
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 26)
+            .padding(.bottom, 18)
+            .frame(maxWidth: 480)
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -120,7 +157,7 @@ private struct OverlayView: View {
                 .disabled(model.isConnectingSpotify)
             }
 
-            if let message = model.spotifyStatus {
+            if let message = model.spotifyStatus, !immersive {
                 Text(message)
                     .font(.footnote)
                     .foregroundStyle(theme.secondary)
@@ -183,6 +220,7 @@ private struct OverlayView: View {
 
     private var options: some View {
         VStack(spacing: 0) {
+            option("Display", icon: "slider.horizontal.3") { panel = .display }
             option("Theme", icon: "paintpalette") { panel = .themes }
             option("App Icon", icon: "app") { panel = .appIcon }
             option("Font", icon: "textformat") { panel = .font }
@@ -315,7 +353,7 @@ private struct PlaybackProgressView: View {
     }
 }
 
-private struct ThemedButtonStyle: ButtonStyle {
+struct ThemedButtonStyle: ButtonStyle {
     let theme: LyricTheme
     @Environment(\.isEnabled) private var isEnabled
 

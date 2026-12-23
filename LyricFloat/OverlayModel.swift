@@ -17,7 +17,25 @@ final class OverlayModel: ObservableObject {
     private let catalog = LyricsCatalog()
     private let spotify = Spotify()
 
-    @Published private var lyrics: Lyrics?
+    @Published private(set) var lyrics: Lyrics?
+    @Published private(set) var activeIndex: Int?
+    @Published private(set) var isPlaying = false
+    @Published private(set) var permissions = PlaybackPermissions()
+    @Published private(set) var artwork: AlbumArt?
+    @Published private(set) var controlError: String?
+    @Published private(set) var sendingCommand = false
+    @Published var settings = DisplaySettings.load() {
+        didSet {
+            settings.save()
+            update(forceFrame: true)
+        }
+    }
+    private var commandID: UUID?
+    private var commandTimeout: Task<Void, Never>?
+    private var artworkID: UUID?
+    private var nextLine: String?
+    private var previousLine: String?
+    var canControl: Bool { isSpotifyConnected && title != nil && spotifyStatus == nil && !sendingCommand }
     @Published private(set) var title: String?
     @Published private(set) var artist: String?
     @Published private(set) var duration: TimeInterval = 0
@@ -39,6 +57,7 @@ final class OverlayModel: ObservableObject {
     private var spotifyPoll: Task<Void, Never>?
     private var lyricsLookup: Task<Void, Never>?
     private var spotifyTrack: SpotifyTrack?
+    var trackID: String? { spotifyTrack?.id }
     private var spotifyDisplayMessage = "Looking for Spotify playback…"
     private var nextLyricsAttempt: Date?
     private var theme = LyricTheme.defaultTheme
@@ -52,6 +71,10 @@ final class OverlayModel: ObservableObject {
     private var lastRenderedAt: TimeInterval = 0
 
     init() {
+        player.onPlaybackRequest = { [weak self] playing in
+            guard let self, self.isPlaying != playing else { return }
+            self.send(playing ? .resume : .pause)
+        }
         playbackDisplayObservation = player.$isActive
             .combineLatest(player.$isStarting, liveActivity.$isActive)
             .dropFirst()
@@ -110,6 +133,39 @@ final class OverlayModel: ObservableObject {
     func adjust(to time: TimeInterval) {
         adjustment = time
         update(forceFrame: true)
+    }
+
+    func send(_ command: PlaybackCommand) {
+        guard canControl else { return }
+        switch command {
+        case .previous where !permissions.previous, .next where !permissions.next, .seek where !permissions.seek:
+            return
+        default: break
+        }
+        controlError = nil
+        let id = UUID()
+        commandID = id
+        sendingCommand = true
+        commandTimeout = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(6)) } catch { return }
+            self?.finishCommand(id, succeeded: false)
+        }
+        spotify.send(command) { [weak self] succeeded in
+            self?.finishCommand(id, succeeded: succeeded)
+        }
+    }
+
+    private func finishCommand(_ id: UUID, succeeded: Bool) {
+        guard id == commandID else { return }
+        commandTimeout?.cancel()
+        commandID = nil
+        sendingCommand = false
+        controlError = succeeded ? nil : "Spotify couldn’t complete that action."
+        // Discard any older state request before reading the result of this command.
+        spotifyPoll?.cancel()
+        spotifyPoll = nil
+        spotify.cancelPlaybackRead()
+        if shouldPoll { startPollingIfNeeded() }
     }
 
     func connectSpotify(restoring: Bool = false) async {
@@ -223,6 +279,7 @@ final class OverlayModel: ObservableObject {
                 if spotifyTrack?.id != playback.track.id {
                     setSpotifyTrack(playback.track)
                 }
+                if permissions != playback.permissions { permissions = playback.permissions }
                 loadTimedLyricsIfNeeded(for: playback.track)
                 setClock(position: playback.position, playing: playback.isPlaying)
             } else {
@@ -244,6 +301,25 @@ final class OverlayModel: ObservableObject {
         lyricsLookup?.cancel()
         lyricsLookup = nil
         spotifyTrack = track
+        artwork = nil
+        artworkID = nil
+        activeIndex = nil
+        nextLine = nil
+        previousLine = nil
+        permissions = PlaybackPermissions()
+        commandID = nil
+        sendingCommand = false
+        commandTimeout?.cancel()
+        controlError = nil
+        if let track {
+            let request = UUID()
+            artworkID = request
+            spotify.fetchArtwork(for: track.id) { [weak self] image in
+                guard let self, self.artworkID == request, let image else { return }
+                self.artwork = AlbumArt(image)
+                self.update(forceFrame: true)
+            }
+        }
         lyrics = nil
         title = track?.title
         artist = track?.artist
@@ -297,7 +373,9 @@ final class OverlayModel: ObservableObject {
         }
         let position = min(elapsed, duration)
         if progress.position != position { progress.position = position }
-        player.setPaused(startedAt == nil)
+        let playing = startedAt != nil
+        if isPlaying != playing { isPlaying = playing }
+        player.setPaused(!playing)
 
         if isSpotifyConnected, let spotifyStatus {
             render(current: spotifyStatus, next: nil, at: now, forceFrame: forceFrame)
@@ -324,10 +402,16 @@ final class OverlayModel: ObservableObject {
             line = "♪"
         }
 
-        render(current: line, next: next, at: now, forceFrame: forceFrame)
+        let ended = elapsed >= duration || cueTime >= lyrics.duration
+        let active = ended ? nil : index
+        let moved = activeIndex != active
+        if moved { activeIndex = active }
+        previousLine = active.flatMap { $0 > 0 ? lyrics.cues[$0 - 1].text : nil }
+        render(current: line, next: ended ? nil : next, at: now, forceFrame: forceFrame || moved)
     }
 
     private func render(current: String, next: String?, at now: TimeInterval, forceFrame: Bool) {
+        nextLine = next
         if currentLine != current { currentLine = current }
         if lockedLyrics.isActive {
             let sampleIsFresh = lastPlaybackSample.map { Date().timeIntervalSince($0) < 15 } ?? false
@@ -339,7 +423,10 @@ final class OverlayModel: ObservableObject {
         let changed = displayedFrame?.current != current || displayedFrame?.next != next
         let refresh = now - lastRenderedAt >= 1 && (player.isActive || player.isStarting)
         if forceFrame || changed || refresh {
-            player.render(current: current, next: next, theme: theme, lyricFont: lyricFont)
+            player.render(.init(previous: spotifyStatus == nil ? previousLine : nil,
+                                current: current, next: next, theme: theme, lyricFont: lyricFont,
+                                settings: settings, artwork: artwork, title: title,
+                                fraction: duration > 0 ? progress.position / duration : 0))
             displayedFrame = (current, next)
             lastRenderedAt = now
         }
@@ -358,7 +445,13 @@ final class OverlayModel: ObservableObject {
             title: header,
             line: String(decoding: line.utf8.prefix(400), as: UTF8.self),
             themeID: theme.id,
-            fontID: lyricFont.rawValue
+            fontID: lyricFont.rawValue,
+            next: nextLine.map { String(decoding: $0.utf8.prefix(220), as: UTF8.self) },
+            artwork: artwork?.thumbnail,
+            centered: settings.centered,
+            fontScale: Double(settings.size.scale),
+            fraction: duration > 0 ? min(1, clockPosition / duration) : 0,
+            playing: isPlaying
         )
     }
 }

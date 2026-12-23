@@ -15,6 +15,7 @@ final class FloatingPlayer: NSObject, ObservableObject, AVPictureInPictureContro
     @Published private(set) var isStarting = false
     @Published private(set) var errorMessage: String?
 
+    var onPlaybackRequest: ((Bool) -> Void)?
     let displayLayer = AVSampleBufferDisplayLayer()
     let isSupported = AVPictureInPictureController.isPictureInPictureSupported()
 
@@ -84,14 +85,25 @@ final class FloatingPlayer: NSObject, ObservableObject, AVPictureInPictureContro
         if changed { controller?.invalidatePlaybackState() }
     }
 
-    func render(current: String, next: String?, theme: LyricTheme, lyricFont: LyricFont) {
-        guard let buffer = Self.makeFrame(current: current, next: next, theme: theme, lyricFont: lyricFont) else { return }
+    struct Frame {
+        let previous: String?
+        let current: String
+        let next: String?
+        let theme: LyricTheme
+        let lyricFont: LyricFont
+        let settings: DisplaySettings
+        let artwork: AlbumArt?
+        let title: String?
+        let fraction: Double
+    }
+
+    func render(_ frame: Frame) {
+        guard let buffer = Self.makeFrame(frame) else { return }
         if displayLayer.status == .failed { displayLayer.flush() }
         displayLayer.enqueue(buffer)
     }
 
-    private static func makeFrame(current: String, next: String?, theme: LyricTheme,
-                                  lyricFont: LyricFont) -> CMSampleBuffer? {
+    private static func makeFrame(_ frame: Frame) -> CMSampleBuffer? {
         let width = Int(frameSize.width)
         let height = Int(frameSize.height)
         let attributes: [String: Any] = [
@@ -117,29 +129,7 @@ final class FloatingPlayer: NSObject, ObservableObject, AVPictureInPictureContro
         UIGraphicsPushContext(context)
         defer { UIGraphicsPopContext() }
 
-        theme.panelColor.setFill()
-        context.fill(CGRect(origin: .zero, size: frameSize))
-
-        let textWidth = frameSize.width - 104
-        let currentLine = fittedLine(current, width: textWidth, maxHeight: 148,
-                                     maxSize: 55, minSize: 27, font: lyricFont, weight: .semibold,
-                                     color: UIColor(lyricHex: theme.text))
-        let nextLine = next.flatMap { text in
-            text.isEmpty ? nil : fittedLine(text, width: textWidth, maxHeight: 70,
-                                            maxSize: 32, minSize: 19, font: lyricFont, weight: .medium,
-                                            color: UIColor(lyricHex: theme.muted))
-        }
-        let gap: CGFloat = nextLine == nil ? 0 : 18
-        let contentHeight = currentLine.height + gap + (nextLine?.height ?? 0)
-        let top = (frameSize.height - contentHeight) / 2
-        let options: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading, .truncatesLastVisibleLine]
-        currentLine.text.draw(with: CGRect(x: 52, y: top, width: textWidth, height: currentLine.height),
-                              options: options, context: nil)
-        if let nextLine {
-            let nextTop = top + currentLine.height + gap
-            nextLine.text.draw(with: CGRect(x: 52, y: nextTop, width: textWidth, height: nextLine.height),
-                               options: options, context: nil)
-        }
+        draw(frame, in: context)
 
         var format: CMVideoFormatDescription?
         guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault,
@@ -169,11 +159,80 @@ final class FloatingPlayer: NSObject, ObservableObject, AVPictureInPictureContro
         return sample
     }
 
+    private static func draw(_ frame: Frame, in context: CGContext) {
+        let settings = frame.settings
+        let themed = settings.window == .theme
+        let foreground = themed ? UIColor(lyricHex: frame.theme.text) : .white
+        let secondary = themed ? UIColor(lyricHex: frame.theme.muted) : UIColor.white.withAlphaComponent(0.72)
+        let bounds = CGRect(origin: .zero, size: frameSize)
+        (themed ? frame.theme.panelColor : .black).setFill()
+        context.fill(bounds)
+        if settings.window == .album {
+            let top = frame.artwork?.primary ?? UIColor(lyricHex: frame.theme.accent)
+            let bottom = frame.artwork?.secondary ?? UIColor(lyricHex: frame.theme.accent2)
+            let colors = [top.withAlphaComponent(0.45).cgColor, bottom.withAlphaComponent(0.2).cgColor]
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                         colors: colors as CFArray, locations: nil) {
+                context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: bounds.maxX, y: bounds.maxY), options: [])
+            }
+        }
+
+        let showHeader = settings.layout == .immersive && frame.title != nil
+        if showHeader, let title = frame.title {
+            var x: CGFloat = 38
+            if let image = frame.artwork?.image {
+                let rect = CGRect(x: x, y: 16, width: 40, height: 40)
+                context.saveGState()
+                UIBezierPath(roundedRect: rect, cornerRadius: 8).addClip()
+                image.draw(in: rect)
+                context.restoreGState()
+                x += 52
+            }
+            let style = NSMutableParagraphStyle()
+            style.lineBreakMode = .byTruncatingTail
+            (title as NSString).draw(in: CGRect(x: x, y: 21, width: frameSize.width - x - 38, height: 32),
+                                     withAttributes: [.font: UIFont.systemFont(ofSize: 24, weight: .semibold),
+                                                      .foregroundColor: secondary, .paragraphStyle: style])
+            secondary.withAlphaComponent(0.22).setFill()
+            context.fill(CGRect(x: 0, y: bounds.maxY - 6, width: bounds.width, height: 6))
+            foreground.setFill()
+            context.fill(CGRect(x: 0, y: bounds.maxY - 6, width: bounds.width * CGFloat(frame.fraction), height: 6))
+        }
+
+        let width = frameSize.width - 76
+        let top: CGFloat = showHeader ? 64 : 12
+        let available = frameSize.height - top - 14
+        let previous = settings.lines == 3 ? frame.previous : nil
+        let next = settings.lines >= 2 ? frame.next : nil
+        let contextHeight: CGFloat = settings.lines == 3 ? 46 : 64
+        var rows: [(text: NSAttributedString, height: CGFloat)] = []
+        func add(_ text: String?, current: Bool = false) {
+            guard let text, !text.isEmpty else { return }
+            let maxSize: CGFloat = current ? (settings.lines == 1 ? 64 : 52) : 30
+            let budget = available - CGFloat(settings.lines - 1) * (contextHeight + 10)
+            rows.append(fittedLine(text, width: width, maxHeight: current ? budget : contextHeight,
+                                   maxSize: Int(maxSize * settings.size.scale), minSize: current ? 25 : 19,
+                                   font: frame.lyricFont, weight: current ? .semibold : .medium,
+                                   color: current ? foreground : secondary, centered: settings.centered))
+        }
+        add(previous)
+        add(frame.current, current: true)
+        add(next)
+        let height = rows.reduce(CGFloat.zero) { $0 + $1.height + 10 } - 10
+        var y = top + (available - height) / 2
+        for row in rows {
+            row.text.draw(with: CGRect(x: 38, y: y, width: width, height: row.height),
+                          options: [.usesLineFragmentOrigin, .usesFontLeading, .truncatesLastVisibleLine], context: nil)
+            y += row.height + 10
+        }
+    }
+
     private static func fittedLine(_ text: String, width: CGFloat, maxHeight: CGFloat,
                                    maxSize: Int, minSize: Int, font: LyricFont, weight: UIFont.Weight,
-                                   color: UIColor) -> (text: NSAttributedString, height: CGFloat) {
+                                   color: UIColor, centered: Bool) -> (text: NSAttributedString, height: CGFloat) {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byWordWrapping
+        paragraph.alignment = centered ? .center : .natural
 
         for size in stride(from: maxSize, through: minSize, by: -1) {
             let line = NSAttributedString(string: text, attributes: [
@@ -245,7 +304,10 @@ final class FloatingPlayer: NSObject, ObservableObject, AVPictureInPictureContro
         _ pictureInPictureController: AVPictureInPictureController,
         setPlaying playing: Bool
     ) {
-        // The overlay follows Spotify's read-only playback state.
+        Task { @MainActor [weak self] in
+            guard let self, self.isActive else { return }
+            self.onPlaybackRequest?(playing)
+        }
     }
 
     nonisolated func pictureInPictureControllerTimeRangeForPlayback(

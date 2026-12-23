@@ -56,6 +56,8 @@
             isa = PBXGroup;
             children = (
                 1A2B3C4D0000000000000011,
+                1A2B3C4D0000000000000061,
+                1A2B3C4D0000000000000060,
                 1A2B3C4D0000000000000012,
                 1A2B3C4D0000000000000013,
                 1A2B3C4D0000000000000014,
@@ -86,6 +88,8 @@
             buildActionMask = 2147483647;
             files = (
                 1A2B3C4D0000000000000021,
+                1A2B3C4D0000000000000071,
+                1A2B3C4D0000000000000070,
                 1A2B3C4D0000000000000022,
                 1A2B3C4D0000000000000023,
                 1A2B3C4D0000000000000024,
@@ -167,6 +171,10 @@
             path = LyricFloat.app;
             sourceTree = BUILT_PRODUCTS_DIR;
         };
+        1A2B3C4D0000000000000060 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlaying.swift; sourceTree = "<group>"; };
+        1A2B3C4D0000000000000070 = { isa = PBXBuildFile; fileRef = 1A2B3C4D0000000000000060; };
+        1A2B3C4D0000000000000061 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplaySettings.swift; sourceTree = "<group>"; };
+        1A2B3C4D0000000000000071 = { isa = PBXBuildFile; fileRef = 1A2B3C4D0000000000000061; };
         1A2B3C4D0000000000000011 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LyricFloatApp.swift; sourceTree = "<group>"; };
         1A2B3C4D0000000000000012 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Lyrics.swift; sourceTree = "<group>"; };
         1A2B3C4D0000000000000013 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingPlayer.swift; sourceTree = "<group>"; };

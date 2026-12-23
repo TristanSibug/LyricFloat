@@ -73,7 +73,19 @@ struct LyricsTests {
         let intro = try Lyrics.parse("[offset:2000]\n[00:02]now\n[00:01]earlier", fallbackTitle: "Song")
         precondition(intro.cues.last?.text == "now" && intro.index(at: 0) == 1)
         precondition((try? Lyrics.parse("untimed", fallbackTitle: "")) == nil)
-        print("Timed lyrics parsing passed")
+        let enhanced = try Lyrics.parse("""
+        [offset:250]
+        [00:02][00:07]<00:02>One <00:02.75>two<00:03>
+        [00:10]Only a line
+        """, fallbackTitle: "")
+        precondition(enhanced.cues[0].words.map(\.text) == ["One ", "two"])
+        precondition(enhanced.cues[0].words.map(\.time) == [1.75, 2.5])
+        precondition(enhanced.cues[1].words.map(\.time) == [6.75, 7.5])
+        precondition(enhanced.cues[2].words.isEmpty)
+        precondition(enhanced.cues[1].seekPosition(adjustment: 0.25, duration: 10) == 6.5)
+        precondition(enhanced.cues[0].seekPosition(adjustment: 3, duration: 10) == 0)
+        precondition(enhanced.cues[2].seekPosition(adjustment: -1, duration: 10) < 10)
+        print("Timed lyrics, repeated words and adjusted seeking passed")
 
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [CatalogStub.self]

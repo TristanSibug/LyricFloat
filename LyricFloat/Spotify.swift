@@ -1,6 +1,7 @@
 import Foundation
 import Security
 import SpotifyiOS
+import UIKit
 
 struct SpotifyTrack: Equatable, Sendable {
     let id: String
@@ -10,7 +11,18 @@ struct SpotifyTrack: Equatable, Sendable {
     let duration: TimeInterval
 }
 
+enum PlaybackCommand {
+    case previous, next, pause, resume, seek(TimeInterval)
+}
+
+struct PlaybackPermissions: Equatable, Sendable {
+    var previous = false
+    var next = false
+    var seek = false
+}
+
 struct SpotifyPlayback: Sendable {
+    let permissions: PlaybackPermissions
     let track: SpotifyTrack
     let position: TimeInterval
     let isPlaying: Bool
@@ -64,6 +76,7 @@ final class Spotify: NSObject, @preconcurrency SPTAppRemoteDelegate {
     private var connectionTimeout: Task<Void, Never>?
     private var playbackRequest: (id: UUID, continuation: CheckedContinuation<SpotifyPlayback?, Error>)?
     private var playbackTimeout: Task<Void, Never>?
+    private var artworkTrack: SPTAppRemoteTrack?
 
     override init() {
         let value = Bundle.main.object(forInfoDictionaryKey: "SpotifyClientID") as? String
@@ -141,8 +154,37 @@ final class Spotify: NSObject, @preconcurrency SPTAppRemoteDelegate {
     func disconnect() throws {
         if let clientID, !RemoteAuthorizationStore.remove(clientID: clientID) { throw Failure.keychain }
         savedToken = nil
+        artworkTrack = nil
         remote?.connectionParameters.accessToken = nil
         suspend()
+    }
+
+    func fetchArtwork(for id: String, completion: @escaping (UIImage?) -> Void) {
+        guard let track = artworkTrack, track.uri == id, let api = remote?.imageAPI else { return }
+        api.fetchImage(forItem: track, with: CGSize(width: 240, height: 240)) { image, _ in
+            completion(image as? UIImage)
+        }
+    }
+
+    func send(_ command: PlaybackCommand, completion: @escaping (Bool) -> Void) {
+        guard let remote, remote.isConnected, let player = remote.playerAPI else {
+            completion(false)
+            return
+        }
+        let result: SPTAppRemoteCallback = { _, error in completion(error == nil) }
+        switch command {
+        case .pause: player.pause(result)
+        case .resume: player.resume(result)
+        case .previous: player.skip(toPrevious: result)
+        case .next: player.skip(toNext: result)
+        case .seek(let time): player.seek(toPosition: Int((time * 1000).rounded()), callback: result)
+        }
+    }
+
+    func cancelPlaybackRead() {
+        if let id = playbackRequest?.id {
+            completePlayback(id: id, result: .failure(CancellationError()))
+        }
     }
 
     func playback() async throws -> SpotifyPlayback? {
@@ -161,7 +203,7 @@ final class Spotify: NSObject, @preconcurrency SPTAppRemoteDelegate {
                 self?.completePlayback(id: id, result: .failure(Failure.playbackTimedOut))
             }
             player.getPlayerState { [weak self] value, error in
-                guard let self else { return }
+                guard let self, self.playbackRequest?.id == id else { return }
                 guard error == nil, let state = value as? SPTAppRemotePlayerState else {
                     self.completePlayback(id: id, result: .failure(Failure.playbackUnavailable))
                     return
@@ -169,12 +211,18 @@ final class Spotify: NSObject, @preconcurrency SPTAppRemoteDelegate {
 
                 let track = state.track
                 guard !track.isEpisode, !track.isAdvertisement, track.duration > 0, !track.uri.isEmpty else {
+                    self.artworkTrack = nil
                     self.completePlayback(id: id, result: .success(nil))
                     return
                 }
                 let song = SpotifyTrack(id: track.uri, title: track.name, artist: track.artist.name,
                                         album: track.album.name, duration: Double(track.duration) / 1_000)
-                let playback = SpotifyPlayback(track: song, position: Double(state.playbackPosition) / 1_000,
+                self.artworkTrack = track
+                let rules = state.playbackRestrictions
+                let permissions = PlaybackPermissions(previous: rules.canSkipPrevious,
+                                                      next: rules.canSkipNext, seek: rules.canSeek)
+                let playback = SpotifyPlayback(permissions: permissions, track: song,
+                                               position: Double(state.playbackPosition) / 1_000,
                                                isPlaying: !state.isPaused)
                 self.completePlayback(id: id, result: .success(playback))
             }
