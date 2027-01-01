@@ -7,7 +7,7 @@ Follow Spotify lyrics on your iPhone. Read along in the app, keep a floating win
   <img src="docs/screenshots/floating-lyrics-compact.png" width="260" alt="Picture in Picture showing the album cover, song title, current lyric and next line">
 </p>
 
-This branch previews **Lyric Float 2.1**. [Download the stable release](https://github.com/TristanSibug/LyricFloat/releases/latest). If you’re using 1.x, see the [1.0.3 guide](https://github.com/TristanSibug/LyricFloat/blob/v1.0.3/README.md).
+This guide covers **Lyric Float 2.1**. [Download the stable release](https://github.com/TristanSibug/LyricFloat/releases/latest). If you’re using 1.x, see the [1.0.3 guide](https://github.com/TristanSibug/LyricFloat/blob/v1.0.3/README.md).
 
 ## Install and connect
 
@@ -26,8 +26,6 @@ To hear a line again, tap it. Tap the playback bar to jump to a time, or drag to
 ### Karaoke mode
 
 Tap the microphone beside **aA** to highlight words as they’re sung. Tap again to turn it off. The button lights up when karaoke is on. It controls highlighting only and never records audio.
-
-While karaoke is on, the label between the timestamps shows **Word Sync** when the song has word timings and **Line Sync** when it only has timed lines.
 
 The same setting applies to Picture in Picture. Lyric Float remembers your choice and follows whole lines whenever a song or verse has no word timing. In Classic, open **Options → Display → Karaoke mode**. The Lock Screen always shows whole lines.
 

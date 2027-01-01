@@ -134,7 +134,6 @@ struct LyricsTests {
         for title in ["Karaoke", "No legacy", "Broken"] {
             let result = try await catalog.match(title: title, artist: "A+B & C", album: "Album", duration: 120)
             precondition(result?.cues.first?.text == "First test")
-            precondition(result?.syncMode == (title == "Broken" ? .line : .word))
             precondition(result?.cues.first?.words.count == (title == "Broken" ? 0 : 2))
         }
         let exact = try await lookup("Exact")
@@ -182,7 +181,7 @@ struct LyricsTests {
 
     static func checkKaraoke() {
         let lyrics = Lyricsfile.parse(timedFile, title: "Example")!
-        precondition(lyrics.cues.count == 3 && lyrics.duration >= 11 && lyrics.syncMode == .word)
+        precondition(lyrics.cues.count == 3 && lyrics.duration >= 11)
         let cue = lyrics.cues[0]
         precondition(cue.highlight(at: 1.4) == nil)
         precondition(cue.highlight(at: 1.5)?.upcoming == "First test")

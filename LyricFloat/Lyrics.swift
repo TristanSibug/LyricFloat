@@ -13,15 +13,6 @@ struct LyricCue: Sendable {
 struct Lyrics: Sendable {
     let title: String
     let cues: [LyricCue]
-    enum SyncMode: Sendable { case word, line }
-    let syncMode: SyncMode
-
-    init(title: String, cues: [LyricCue]) {
-        self.title = title
-        self.cues = cues
-        // A song with an untimed verse or instrumental break keeps its song-level label.
-        syncMode = cues.contains { !$0.words.isEmpty } ? .word : .line
-    }
 
     var duration: TimeInterval {
         guard let last = cues.last else { return 0 }

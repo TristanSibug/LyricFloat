@@ -98,7 +98,6 @@ struct NowPlaying: View {
         VStack(spacing: 0) {
             let trackID = model.trackID
             SeekBar(progress: model.progress, duration: model.duration, theme: theme,
-                    mode: model.settings.karaokeEnabled && model.spotifyStatus == nil ? model.lyrics?.syncMode : nil,
                     enabled: model.canControl && model.permissions.seek, pending: model.pendingSeek?.target) {
                 guard trackID == model.trackID else { return }
                 model.send(.seek($0))
@@ -200,7 +199,6 @@ private struct SeekBar: View {
     @ObservedObject var progress: PlaybackProgress
     let duration: TimeInterval
     let theme: LyricTheme
-    let mode: Lyrics.SyncMode?
     let enabled: Bool
     let pending: TimeInterval?
     let seek: (TimeInterval) -> Void
@@ -251,14 +249,10 @@ private struct SeekBar: View {
                 ProgressView(value: position, total: duration).frame(height: 44)
             }
 
-            HStack(spacing: 4) {
-                Text(time(position)).frame(maxWidth: .infinity, alignment: .leading)
-                if let mode {
-                    Text(mode == .word ? "Word Sync" : "Line Sync")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(mode == .word ? theme.highlight : theme.secondary)
-                }
-                Text(time(duration)).frame(maxWidth: .infinity, alignment: .trailing)
+            HStack {
+                Text(time(position))
+                Spacer()
+                Text(time(duration))
             }
             .lineLimit(1)
             .minimumScaleFactor(0.75)
