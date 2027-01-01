@@ -122,6 +122,7 @@ struct LyricsTests {
         print("Line timing, inline word timing, repeated lines and adjusted seeking passed")
         checkKaraoke()
         checkSeeking()
+        checkLockScreenIDs()
 
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [CatalogStub.self]
@@ -155,6 +156,27 @@ struct LyricsTests {
             }
         }
         print("Catalog lookups and rate limiting passed")
+    }
+
+    static func checkLockScreenIDs() {
+        let original = "app.lyricfloat.remote"
+        let installed = original + ".TEAM123"
+        let originalTask = original + ".locked-song.*"
+        let signedTask = installed + ".locked-song.*"
+        let extra = installed + ".other.*"
+        for allowed in [[originalTask, signedTask], [extra, signedTask, originalTask], [signedTask]] {
+            let first = LockedLyricsTaskID.make(bundleID: installed, permitted: allowed)!
+            let second = LockedLyricsTaskID.make(bundleID: installed, permitted: allowed)!
+            precondition(first.hasPrefix(installed + ".locked-song."))
+            precondition(UUID(uuidString: String(first.suffix(36))) != nil && first != second)
+        }
+        for bundle in [original, installed] {
+            let single = LockedLyricsTaskID.make(bundleID: bundle, permitted: [originalTask])
+            precondition(single?.hasPrefix(original + ".locked-song.") == true)
+        }
+        precondition(LockedLyricsTaskID.make(bundleID: installed, permitted: [extra]) == nil)
+        precondition(LockedLyricsTaskID.make(bundleID: installed, permitted: []) == nil)
+        print("Original, re-signed and missing Lock Screen task ID checks passed")
     }
 
     static func checkSeeking() {

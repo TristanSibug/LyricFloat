@@ -27,12 +27,12 @@ final class LockedLyricsSession: ObservableObject {
     func start(at now: TimeInterval, endActivity: @escaping @MainActor () -> Task<Void, Never>?) {
         guard run == nil else { return }
         let identifiers = Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String]
-        guard let pattern = identifiers?.first(where: { $0.hasSuffix(".locked-song.*") }) else {
+        guard let identifier = LockedLyricsTaskID.make(bundleID: Bundle.main.bundleIdentifier,
+                                                       permitted: identifiers ?? []) else {
             message = "This build is missing the locked-lyrics task configuration."
             return
         }
 
-        let identifier = String(pattern.dropLast()) + UUID().uuidString
         let scheduler = BGTaskScheduler.shared
         guard scheduler.register(forTaskWithIdentifier: identifier, using: .main, launchHandler: { [weak self] task in
             Task { @MainActor in
@@ -43,7 +43,7 @@ final class LockedLyricsSession: ObservableObject {
                 self.attach(task, identifier: identifier)
             }
         }) else {
-            message = "iOS couldn’t register the background session."
+            message = "iOS couldn’t register Lock Screen sync. Check that the installer kept the app’s background task IDs."
             return
         }
 
