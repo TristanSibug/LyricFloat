@@ -99,17 +99,20 @@ struct NowPlaying: View {
             SeekBar(progress: model.progress, duration: model.duration, theme: theme,
                     enabled: model.canControl && model.permissions.seek) { model.send(.seek($0)) }
                 .id(model.trackID)
-            HStack(spacing: 4) {
+                .padding(.horizontal, 8)
+            HStack(spacing: 0) {
                 Button(action: timing) {
                     ViewThatFits(in: .horizontal) {
                         Label(String(format: "%+.2fs", model.adjustment), systemImage: "clock")
                             .font(.caption.weight(.semibold).monospacedDigit())
                             .fixedSize()
-                        Image(systemName: "clock")
+                            .frame(minWidth: 88)
+                        Image(systemName: "clock").frame(width: 44)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
                 }
+                .layoutPriority(1)
                 .disabled(!model.hasLyrics)
                 .accessibilityLabel("Timing adjustment")
                 .accessibilityValue("\(model.adjustment) seconds")
@@ -128,16 +131,29 @@ struct NowPlaying: View {
                 transportButton("Next track", "forward.end.fill", enabled: model.permissions.next) {
                     model.send(.next)
                 }
+                Button {
+                    model.settings.karaokeEnabled.toggle()
+                } label: {
+                    Image(systemName: model.settings.karaokeEnabled ? "mic.fill" : "mic")
+                        .foregroundStyle(model.settings.karaokeEnabled ? theme.onAccent : theme.foreground)
+                        .frame(width: 34, height: 34)
+                        .background(model.settings.karaokeEnabled ? theme.highlight : .clear, in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Karaoke mode")
+                .accessibilityValue(model.settings.karaokeEnabled ? "On" : "Off")
+                .accessibilityHint("Highlights timed words here and in Picture in Picture.")
                 Button(action: customize) {
                     Image(systemName: "textformat.size")
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Display settings")
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 8)
         .padding(.vertical, 10)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24))
     }
@@ -146,7 +162,7 @@ struct NowPlaying: View {
                                  action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.title3)
-                .frame(width: 44, height: 44).contentShape(Rectangle())
+                .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
         }
         .accessibilityLabel(title)
         .disabled(!enabled || !model.canControl)
@@ -270,14 +286,20 @@ private struct ScrollingLyrics: View {
         let active = model.activeIndex == index
         let centered = model.settings.centered
         let canSeek = model.permissions.seek && model.canControl
-        let label = Text(cue.text.isEmpty ? "♪" : cue.text)
-            .foregroundStyle(theme.foreground.opacity(active ? 1 : 0.58))
-            .font(Font(font.uiFont(size: baseSize * model.settings.size.scale, weight: .bold)))
-            .multilineTextAlignment(centered ? .center : .leading)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: centered ? .center : .leading)
-            .contentShape(Rectangle())
-            .accessibilityAddTraits(active ? .isSelected : [])
+        let label = Group {
+            if active && model.settings.karaokeEnabled && !cue.words.isEmpty {
+                KaraokeLine(cue: cue, progress: model.progress, adjustment: model.adjustment, theme: theme)
+            } else {
+                Text(cue.text.isEmpty ? "♪" : cue.text)
+                    .foregroundStyle(theme.foreground.opacity(active ? 1 : 0.58))
+            }
+        }
+        .font(Font(font.uiFont(size: baseSize * model.settings.size.scale, weight: .bold)))
+        .multilineTextAlignment(centered ? .center : .leading)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: centered ? .center : .leading)
+        .contentShape(Rectangle())
+        .accessibilityAddTraits(active ? .isSelected : [])
 
         return Group {
             if canSeek {

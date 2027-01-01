@@ -3,6 +3,7 @@ import Foundation
 struct LyricCue: Sendable {
     let time: TimeInterval
     let text: String
+    let words: [TimedWord]
 
     func seekPosition(adjustment: TimeInterval, duration: TimeInterval) -> TimeInterval {
         min(max(0, duration - 0.001), max(0, time - adjustment))
@@ -13,7 +14,11 @@ struct Lyrics: Sendable {
     let title: String
     let cues: [LyricCue]
 
-    var duration: TimeInterval { (cues.last?.time ?? 0) + 5 }
+    var duration: TimeInterval {
+        guard let last = cues.last else { return 0 }
+        let word = last.words.last
+        return last.time + max(5, word?.end ?? ((word?.start ?? 0) + 0.45))
+    }
 
     func index(at time: TimeInterval) -> Int? {
         var lower = 0
@@ -31,7 +36,7 @@ struct Lyrics: Sendable {
 
     static func parse(_ lrc: String, fallbackTitle: String) throws -> Lyrics {
         let lineStamp = #/\[(\d{1,4}):([0-5]\d)(?:[.:](\d{1,3}))?\]/#
-        let wordStamp = #/<\d{1,4}:[0-5]\d(?:[.:]\d{1,3})?>/#
+        let wordStamp = #/<(\d{1,4}):([0-5]\d)(?:[.:](\d{1,3}))?>/#
         var title = fallbackTitle
         var offset = 0.0
         var cues: [LyricCue] = []
@@ -64,24 +69,41 @@ struct Lyrics: Sendable {
                 times.append(minuteValue * 60 + secondValue + fractionalSeconds)
             }
 
-            // Keep enhanced LRC readable without displaying its inline timestamps.
-            let text = String(line[textStart...])
-                .replacing(wordStamp, with: "")
-                .trimmingCharacters(in: .whitespaces)
-            cues.append(contentsOf: times.map { LyricCue(time: $0, text: text) })
+            guard let first = times.first else { continue }
+            let body = line[textStart...]
+            let markers = body.matches(of: wordStamp)
+            let text = String(body).replacing(wordStamp, with: "").trimmingCharacters(in: .whitespaces)
+            var parts: [LyricCue.Segment] = []
+            if !markers.isEmpty, markers.count <= 513 {
+                var start = first
+                var cursor = body.startIndex
+                for marker in markers {
+                    let (_, minute, second, fraction) = marker.output
+                    let partial = fraction.flatMap { Double("0." + String($0)) } ?? 0
+                    let end = (Double(minute) ?? 0) * 60 + (Double(second) ?? 0) + partial
+                    parts.append(.init(text: String(body[cursor..<marker.range.lowerBound]), start: start, end: end))
+                    cursor = marker.range.upperBound
+                    start = end
+                }
+                parts.append(.init(text: String(body[cursor...]), start: start))
+            }
+            let cue = LyricCue(time: first, text: text, segments: parts)
+            cues.append(contentsOf: times.map { LyricCue(time: $0, text: text, words: cue.words) })
         }
+        return try timeline(title: title, cues: cues, offset: offset)
+    }
 
+    static func timeline(title: String, cues: [LyricCue], offset: TimeInterval = 0) throws -> Lyrics {
         guard cues.contains(where: { !$0.text.isEmpty }) else { throw LRCError.noTimedLyrics }
         // Sort before clamping so the latest pre-roll lyric wins at time zero.
         var timeline: [LyricCue] = []
         var previousTime: TimeInterval?
         for cue in cues.sorted(by: { $0.time < $1.time }) {
-            // An empty separator at the same timestamp must not hide the lyric.
             if cue.time == previousTime {
                 if cue.text.isEmpty { continue }
                 if timeline.last?.text.isEmpty == true { timeline.removeLast() }
             }
-            timeline.append(LyricCue(time: max(0, cue.time - offset), text: cue.text))
+            timeline.append(LyricCue(time: max(0, cue.time - offset), text: cue.text, words: cue.words))
             previousTime = cue.time
         }
         return Lyrics(title: title, cues: timeline)

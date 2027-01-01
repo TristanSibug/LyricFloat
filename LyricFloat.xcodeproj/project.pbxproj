@@ -20,7 +20,7 @@
             hasScannedForEncodings = 0;
             knownRegions = (en, Base);
             mainGroup = 1A2B3C4D0000000000000002;
-            packageReferences = (1A2B3C4D0000000000000031);
+            packageReferences = (1A2B3C4D0000000000000031, 1A2B3C4D0000000000000081);
             productRefGroup = 1A2B3C4D0000000000000005;
             projectDirPath = "";
             projectRoot = "";
@@ -47,7 +47,7 @@
             buildRules = ();
             dependencies = (1A2B3C4D000000000000004B);
             name = LyricFloat;
-            packageProductDependencies = (1A2B3C4D0000000000000032);
+            packageProductDependencies = (1A2B3C4D0000000000000032, 1A2B3C4D0000000000000082);
             productName = LyricFloat;
             productReference = 1A2B3C4D0000000000000010;
             productType = "com.apple.product-type.application";
@@ -57,6 +57,10 @@
             children = (
                 1A2B3C4D0000000000000011,
                 1A2B3C4D0000000000000061,
+                1A2B3C4D0000000000000065,
+                1A2B3C4D0000000000000064,
+                1A2B3C4D0000000000000063,
+                1A2B3C4D0000000000000062,
                 1A2B3C4D0000000000000060,
                 1A2B3C4D0000000000000012,
                 1A2B3C4D0000000000000013,
@@ -89,6 +93,9 @@
             files = (
                 1A2B3C4D0000000000000021,
                 1A2B3C4D0000000000000071,
+                1A2B3C4D0000000000000074,
+                1A2B3C4D0000000000000073,
+                1A2B3C4D0000000000000072,
                 1A2B3C4D0000000000000070,
                 1A2B3C4D0000000000000022,
                 1A2B3C4D0000000000000023,
@@ -107,13 +114,13 @@
         1A2B3C4D0000000000000007 = {
             isa = PBXFrameworksBuildPhase;
             buildActionMask = 2147483647;
-            files = (1A2B3C4D0000000000000033);
+            files = (1A2B3C4D0000000000000033, 1A2B3C4D0000000000000083);
             runOnlyForDeploymentPostprocessing = 0;
         };
         1A2B3C4D0000000000000008 = {
             isa = PBXResourcesBuildPhase;
             buildActionMask = 2147483647;
-            files = (1A2B3C4D0000000000000029, 1A2B3C4D000000000000002C);
+            files = (1A2B3C4D0000000000000029, 1A2B3C4D000000000000002C, 1A2B3C4D0000000000000075);
             runOnlyForDeploymentPostprocessing = 0;
         };
         1A2B3C4D0000000000000009 = {
@@ -199,6 +206,26 @@
         1A2B3C4D000000000000002A = { isa = PBXBuildFile; fileRef = 1A2B3C4D000000000000001C; };
         1A2B3C4D000000000000002B = { isa = PBXBuildFile; fileRef = 1A2B3C4D000000000000001D; };
         1A2B3C4D000000000000002C = { isa = PBXBuildFile; fileRef = 1A2B3C4D000000000000001E; };
+
+        1A2B3C4D0000000000000081 = {
+            isa = XCRemoteSwiftPackageReference;
+            repositoryURL = "https://github.com/jpsim/Yams.git";
+            requirement = { kind = exactVersion; version = 6.4.1; };
+        };
+        1A2B3C4D0000000000000082 = {
+            isa = XCSwiftPackageProductDependency;
+            package = 1A2B3C4D0000000000000081;
+            productName = Yams;
+        };
+        1A2B3C4D0000000000000083 = { isa = PBXBuildFile; productRef = 1A2B3C4D0000000000000082; };
+        1A2B3C4D0000000000000062 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Karaoke.swift; sourceTree = "<group>"; };
+        1A2B3C4D0000000000000072 = { isa = PBXBuildFile; fileRef = 1A2B3C4D0000000000000062; };
+        1A2B3C4D0000000000000063 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KaraokeLine.swift; sourceTree = "<group>"; };
+        1A2B3C4D0000000000000073 = { isa = PBXBuildFile; fileRef = 1A2B3C4D0000000000000063; };
+        1A2B3C4D0000000000000064 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Lyricsfile.swift; sourceTree = "<group>"; };
+        1A2B3C4D0000000000000074 = { isa = PBXBuildFile; fileRef = 1A2B3C4D0000000000000064; };
+        1A2B3C4D0000000000000065 = { isa = PBXFileReference; lastKnownFileType = text; path = Notices.txt; sourceTree = "<group>"; };
+        1A2B3C4D0000000000000075 = { isa = PBXBuildFile; fileRef = 1A2B3C4D0000000000000065; };
         1A2B3C4D0000000000000031 = {
             isa = XCRemoteSwiftPackageReference;
             repositoryURL = "https://github.com/spotify/ios-sdk.git";

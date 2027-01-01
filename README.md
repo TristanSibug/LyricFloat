@@ -7,7 +7,7 @@ Follow Spotify lyrics on your iPhone. Read along in the app, keep a floating win
   <img src="docs/screenshots/floating-lyrics-compact.png" width="260" alt="Picture in Picture showing the album cover, song title, current lyric and next line">
 </p>
 
-This guide covers **Lyric Float 2.0**. If you’re using 1.x, see the [1.0.3 guide](https://github.com/TristanSibug/LyricFloat/blob/v1.0.3/README.md).
+This branch previews **Lyric Float 2.1**. [Download the stable release](https://github.com/TristanSibug/LyricFloat/releases/latest). If you’re using 1.x, see the [1.0.3 guide](https://github.com/TristanSibug/LyricFloat/blob/v1.0.3/README.md).
 
 ## Install and connect
 
@@ -22,6 +22,12 @@ You’ll need an iPhone running iOS 17 or later and the Spotify app on the same 
 The **Immersive** layout scrolls with the song and highlights the current line. Scroll back to read an earlier verse without changing playback. Tap **Follow lyrics** to return to the line playing now.
 
 To hear a line again, tap it. You can also drag the playback slider, pause, or skip tracks. Spotify decides which controls are available for each song.
+
+### Karaoke mode
+
+Tap the microphone beside **aA** to highlight words as they’re sung. Tap again to turn it off. The button lights up when karaoke is on. It controls highlighting only and never records audio.
+
+The same setting applies to Picture in Picture. Lyric Float remembers your choice and follows whole lines whenever a song or verse has no word timing. In Classic, open **Options → Display → Karaoke mode**. The Lock Screen always shows whole lines.
 
 ## Customize the display
 
@@ -62,11 +68,11 @@ On **iOS 17 and 18**, updates may stop when iOS suspends the app. Tap the lyrics
 
 **No timed lyrics found?** Lyric Float looks up synced lyrics on [LRCLIB](https://lrclib.net/). If the album lookup fails to find a match, the app checks other releases with the same title and artist and a duration within two seconds. Some songs only have plain text, which has no timing information.
 
-To disconnect, choose **Options → Disconnect Spotify**. This removes the saved Spotify token from your iPhone. [Privacy policy for 2.0](https://github.com/TristanSibug/LyricFloat/blob/473c65a0eaf679deb1434a088a6f73fb04cf9036/PRIVACY.md)
+To disconnect, choose **Options → Disconnect Spotify**. This removes the saved Spotify token from your iPhone. [Privacy policy](PRIVACY.md)
 
 ## Build from source
 
-The [2.0 source](https://github.com/TristanSibug/LyricFloat/tree/473c65a0eaf679deb1434a088a6f73fb04cf9036) uses Spotify’s iOS SDK 5.0.1 via Swift Package Manager. In your [Spotify Dashboard](https://developer.spotify.com/dashboard), enable **iOS** for your app and register the following values.
+The app uses Spotify’s iOS SDK 5.0.1 and [Yams](https://github.com/jpsim/Yams) 6.4.1 via Swift Package Manager. Yams reads LRCLIB’s [Lyricsfile](https://github.com/tranxuanthang/lyricsfile) word timings. In your [Spotify Dashboard](https://developer.spotify.com/dashboard), enable **iOS** for your app and register the following values.
 
 | Setting | Value |
 | --- | --- |
@@ -89,10 +95,8 @@ Lyric lookup sends the track’s title, artist, duration, and album name when av
 
 ### Run the offline lyrics tests
 
-With Swift 6.2 on Linux or macOS, run these commands from the repository root. The tests use local responses for LRCLIB and require no Spotify account.
+With Swift 6.2 on Linux or macOS, run the command below from the repository root. Swift Package Manager downloads Yams on the first run. The tests use local lyrics and simulated LRCLIB responses.
 
 ```sh
-mkdir -p .build
-swiftc LyricFloat/Lyrics.swift LyricFloat/LyricsCatalog.swift Tests/LyricsTests.swift -o .build/lyrics-tests
-.build/lyrics-tests
+swift run LyricsTests
 ```

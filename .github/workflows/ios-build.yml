@@ -22,11 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Test lyrics parsing and lookup
-        env:
-          MACOSX_DEPLOYMENT_TARGET: "13.0"
-        run: |
-          swiftc LyricFloat/Lyrics.swift LyricFloat/LyricsCatalog.swift Tests/LyricsTests.swift -o "$RUNNER_TEMP/lyrics-tests"
-          "$RUNNER_TEMP/lyrics-tests"
+        run: swift run LyricsTests
       - name: Build the iPhone app and Live Activity extension
         env:
           SPOTIFY_CLIENT_ID: ${{ inputs.spotify_client_id || vars.SPOTIFY_CLIENT_ID }}

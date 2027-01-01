@@ -3,7 +3,7 @@ import Foundation
 import QuartzCore
 import UIKit
 
-// Only the progress bar needs to redraw on every playback tick.
+// Only the progress bar and the active karaoke row observe playback ticks.
 @MainActor
 final class PlaybackProgress: ObservableObject {
     @Published fileprivate(set) var position: TimeInterval = 0
@@ -68,6 +68,7 @@ final class OverlayModel: ObservableObject {
     private var clockPosition: TimeInterval = 0
     private var startedAt: TimeInterval?
     private var displayedFrame: (current: String, next: String?)?
+    private var displayedHighlight: KaraokeHighlight?
     private var lastRenderedAt: TimeInterval = 0
 
     init() {
@@ -83,6 +84,7 @@ final class OverlayModel: ObservableObject {
                     guard let self else { return }
                     if self.lockedLyrics.isActive && !self.liveActivity.isActive { self.lockedLyrics.stop() }
                     self.updateSpotifyActivity()
+                    if self.player.isStarting { self.update(forceFrame: true) }
                 }
             }
     }
@@ -232,6 +234,13 @@ final class OverlayModel: ObservableObject {
         isSpotifyConnected && (foreground || showingLyrics)
     }
 
+    private var animatingWords: Bool {
+        guard isPlaying, settings.karaokeEnabled, spotifyStatus == nil,
+              foreground || player.isActive || player.isStarting,
+              let activeIndex, let lyrics else { return false }
+        return !lyrics.cues[activeIndex].words.isEmpty
+    }
+
     private func updatePlaybackClock() {
         guard shouldPoll else {
             playbackClock?.cancel()
@@ -243,7 +252,8 @@ final class OverlayModel: ObservableObject {
         playbackClock = Task { [weak self] in
             while !Task.isCancelled {
                 do {
-                    try await Task.sleep(for: .milliseconds(125))
+                    let interval = self?.animatingWords == true ? 40 : 125
+                    try await Task.sleep(for: .milliseconds(interval))
                 } catch {
                     return
                 }
@@ -407,10 +417,17 @@ final class OverlayModel: ObservableObject {
         let moved = activeIndex != active
         if moved { activeIndex = active }
         previousLine = active.flatMap { $0 > 0 ? lyrics.cues[$0 - 1].text : nil }
-        render(current: line, next: ended ? nil : next, at: now, forceFrame: forceFrame || moved)
+        // The immersive reader observes progress directly. Only generate extra video
+        // frames while PiP or the Classic preview is actually visible.
+        let visible = player.isActive || player.isStarting || (foreground && settings.layout == .classic)
+        let highlight = settings.karaokeEnabled && visible
+            ? active.flatMap { lyrics.cues[$0].highlight(at: cueTime) } : nil
+        render(current: line, next: ended ? nil : next, at: now, forceFrame: forceFrame || moved,
+               highlight: highlight)
     }
 
-    private func render(current: String, next: String?, at now: TimeInterval, forceFrame: Bool) {
+    private func render(current: String, next: String?, at now: TimeInterval, forceFrame: Bool,
+                        highlight: KaraokeHighlight? = nil) {
         nextLine = next
         if currentLine != current { currentLine = current }
         if lockedLyrics.isActive {
@@ -422,12 +439,15 @@ final class OverlayModel: ObservableObject {
         }
         let changed = displayedFrame?.current != current || displayedFrame?.next != next
         let refresh = now - lastRenderedAt >= 1 && (player.isActive || player.isStarting)
-        if forceFrame || changed || refresh {
+        let wordChanged = highlight?.current != displayedHighlight?.current
+            || (highlight != displayedHighlight && now - lastRenderedAt >= 0.06)
+        if forceFrame || changed || refresh || wordChanged {
             player.render(.init(previous: spotifyStatus == nil ? previousLine : nil,
                                 current: current, next: next, theme: theme, lyricFont: lyricFont,
                                 settings: settings, artwork: artwork, title: title,
-                                fraction: duration > 0 ? progress.position / duration : 0))
+                                highlight: highlight, fraction: duration > 0 ? progress.position / duration : 0))
             displayedFrame = (current, next)
+            displayedHighlight = highlight
             lastRenderedAt = now
         }
     }

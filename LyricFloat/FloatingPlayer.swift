@@ -94,6 +94,7 @@ final class FloatingPlayer: NSObject, ObservableObject, AVPictureInPictureContro
         let settings: DisplaySettings
         let artwork: AlbumArt?
         let title: String?
+        let highlight: KaraokeHighlight?
         let fraction: Double
     }
 
@@ -213,10 +214,23 @@ final class FloatingPlayer: NSObject, ObservableObject, AVPictureInPictureContro
             guard let text, !text.isEmpty else { return }
             let maxSize: CGFloat = current ? (settings.lines == 1 ? 64 : 52) : 30
             let budget = available - CGFloat(settings.lines - 1) * (contextHeight + 10)
-            rows.append(fittedLine(text, width: width, maxHeight: current ? budget : contextHeight,
+            var row = fittedLine(text, width: width, maxHeight: current ? budget : contextHeight,
                                    maxSize: Int(maxSize * settings.size.scale), minSize: current ? 25 : 19,
                                    font: frame.lyricFont, weight: current ? .semibold : .medium,
-                                   color: current ? foreground : secondary, centered: settings.centered))
+                                   color: current ? foreground : secondary, centered: settings.centered)
+            if current, let highlight = frame.highlight {
+                // Change only color after fitting. Word transitions must never reflow a row.
+                let colored = NSMutableAttributedString(attributedString: row.text)
+                var offset = 0
+                for run in highlight.runs(theme: frame.theme, darkWindow: !themed) {
+                    let length = run.text.utf16.count
+                    colored.addAttribute(.foregroundColor, value: run.color,
+                                         range: NSRange(location: offset, length: length))
+                    offset += length
+                }
+                row.text = colored
+            }
+            rows.append(row)
         }
         add(previous)
         add(frame.current, current: true)

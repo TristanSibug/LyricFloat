@@ -10,6 +10,8 @@ actor LyricsCatalog {
         let duration: TimeInterval
         let instrumental: Bool
         let syncedLyrics: String?
+        let hasWordSync: Bool?
+        let lyricsfile: String?
     }
 
     private let session: URLSession
@@ -58,6 +60,12 @@ actor LyricsCatalog {
     }
 
     private static func parse(_ record: Record) -> Lyrics? {
+        if let yaml = record.lyricsfile,
+           record.hasWordSync == true || record.syncedLyrics == nil || yaml.contains("words:"),
+           let lyrics = Lyricsfile.parse(yaml, title: record.trackName),
+           record.syncedLyrics == nil || lyrics.cues.contains(where: { !$0.words.isEmpty }) {
+            return lyrics
+        }
         guard let lrc = record.syncedLyrics, lrc.utf8.count <= 1_000_000 else { return nil }
         return try? Lyrics.parse(lrc, fallbackTitle: record.trackName)
     }

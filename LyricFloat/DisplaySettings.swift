@@ -27,6 +27,13 @@ struct DisplaySettings: Codable, Equatable {
         set { pipHeader = newValue }
     }
 
+    // Optional storage keeps existing 2.0 preferences decodable.
+    private var karaoke: Bool?
+    var karaokeEnabled: Bool {
+        get { karaoke ?? false }
+        set { karaoke = newValue }
+    }
+
     private static let key = "lyricFloat.display.v2"
     static func load() -> Self {
         guard let data = UserDefaults.standard.data(forKey: key),
@@ -65,6 +72,7 @@ struct DisplaySettingsView: View {
                         Text("Large").tag(DisplaySettings.Size.large)
                     }
                     .pickerStyle(.segmented)
+                    Toggle("Karaoke mode", isOn: $settings.karaokeEnabled)
                     Toggle("Center lyrics", isOn: $settings.centered)
                 }
                 Section {

@@ -3,6 +3,29 @@ import Foundation
 import FoundationNetworking
 #endif
 
+private let timedFile = """
+version: '1.0'
+metadata: {title: Example, artist: Someone}
+lines:
+  - text: 'First test'
+    start_ms: 1500
+    words:
+      - text: 'First '
+        start_ms: 1600
+        end_ms: 2000
+      - text: test
+        start_ms: 2200
+        end_ms: 2700
+  - text: Only a line
+    start_ms: 3000
+  - text: '世界💡'
+    start_ms: 5000
+    words:
+      - {text: 世, start_ms: 5000}
+      - {text: 界, start_ms: 5200}
+      - {text: '💡', start_ms: 5700, end_ms: 11000}
+"""
+
 // Exercise the real URLSession request and decoding paths without contacting LRCLIB.
 private final class CatalogStub: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -29,6 +52,12 @@ private final class CatalogStub: URLProtocol {
             switch title {
             case "Exact":
                 respond(200, #"{"trackName":"Exact","duration":120,"instrumental":false,"syncedLyrics":"[00:01]original"}"#)
+            case "Karaoke", "Broken", "No legacy":
+                let yaml = title == "Broken" ? "version: [" : timedFile
+                var record: [String: Any] = ["trackName": title, "duration": 120, "instrumental": false,
+                                              "lyricsfile": yaml, "hasWordSync": true]
+                if title != "No legacy" { record["syncedLyrics"] = "[00:01.50]First test" }
+                respond(200, String(decoding: try! JSONSerialization.data(withJSONObject: record), as: UTF8.self))
             case "Instrumental":
                 respond(200, #"{"trackName":"Instrumental","duration":120,"instrumental":true}"#)
             case "Busy": respond(429)
@@ -84,7 +113,14 @@ struct LyricsTests {
         precondition(enhanced.cues[1].seekPosition(adjustment: 0.25, duration: 10) == 6.5)
         precondition(enhanced.cues[0].seekPosition(adjustment: 3, duration: 10) == 0)
         precondition(enhanced.cues[2].seekPosition(adjustment: -1, duration: 10) < 10)
-        print("Line timing, inline timestamp removal and adjusted seeking passed")
+        precondition(enhanced.cues[0].highlight(at: 1.8)?.current == "One")
+        precondition(enhanced.cues[1].highlight(at: 7.5)?.current == "two")
+        precondition(enhanced.cues[1].highlight(at: 7.75)?.current == "")
+        precondition(enhanced.cues[2].highlight(at: 10) == nil)
+        let invalid = try Lyrics.parse("[00:00]<00:02>a <00:01>b", fallbackTitle: "")
+        precondition(invalid.cues[0].text == "a b" && invalid.cues[0].words.isEmpty)
+        print("Line timing, inline word timing, repeated lines and adjusted seeking passed")
+        checkKaraoke()
 
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [CatalogStub.self]
@@ -93,6 +129,11 @@ struct LyricsTests {
         let catalog = LyricsCatalog(session: session)
         func lookup(_ title: String, album: String? = "Album") async throws -> String? {
             try await catalog.match(title: title, artist: "A+B & C", album: album, duration: 120)?.cues.first?.text
+        }
+        for title in ["Karaoke", "No legacy", "Broken"] {
+            let result = try await catalog.match(title: title, artist: "A+B & C", album: "Album", duration: 120)
+            precondition(result?.cues.first?.text == "First test")
+            precondition(result?.cues.first?.words.count == (title == "Broken" ? 0 : 2))
         }
         let exact = try await lookup("Exact")
         precondition(exact == "original")
@@ -113,5 +154,36 @@ struct LyricsTests {
             }
         }
         print("Catalog lookups and rate limiting passed")
+    }
+
+    static func checkKaraoke() {
+        let lyrics = Lyricsfile.parse(timedFile, title: "Example")!
+        precondition(lyrics.cues.count == 3 && lyrics.duration >= 11)
+        let cue = lyrics.cues[0]
+        precondition(cue.highlight(at: 1.4) == nil)
+        precondition(cue.highlight(at: 1.5)?.upcoming == "First test")
+        let singing = cue.highlight(at: 1.8)!
+        precondition(singing.current == "First" && abs(singing.fraction - 0.5) < 0.0001)
+        precondition(cue.highlight(at: 2.1)?.current.isEmpty == true)
+        precondition(cue.highlight(at: 2.2)?.current == "test")
+        precondition(cue.highlight(at: 2.8)?.sung == "First test")
+        precondition(cue.highlight(at: 1.8) == singing)
+        precondition(lyrics.cues[1].highlight(at: 4) == nil)
+        let unicode = lyrics.cues[2]
+        precondition(unicode.highlight(at: 5.4)?.current == "界")
+        precondition(unicode.highlight(at: 5.7)?.current == "💡")
+        for time in stride(from: 5.0, to: 12, by: 0.05) {
+            let run = unicode.highlight(at: time)!
+            precondition(String(run.sung) + run.current + run.upcoming == unicode.text)
+            precondition((0...1).contains(run.fraction))
+        }
+        let mismatch = timedFile.replacingOccurrences(of: "text: test", with: "text: changed")
+        let result = Lyricsfile.parse(mismatch, title: "")!
+        precondition(result.cues[0].words.isEmpty && result.cues[2].words.count == 3)
+        let invalid = timedFile.replacingOccurrences(of: "start_ms: 2200", with: "start_ms: 1400")
+        precondition(Lyricsfile.parse(invalid, title: "")?.cues[0].words.isEmpty == true)
+        let future = timedFile.replacingOccurrences(of: "'1.0'", with: "'2.0'")
+        precondition(Lyricsfile.parse(future, title: "") == nil)
+        print("Lyricsfile timing, gaps, seeks, Unicode, mixed lines and silent fallback passed")
     }
 }
