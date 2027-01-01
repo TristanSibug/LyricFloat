@@ -30,6 +30,9 @@ final class OverlayModel: ObservableObject {
             update(forceFrame: true)
         }
     }
+    @Published private(set) var pendingSeek: PlaybackSeek?
+    @Published private(set) var seekRevision = 0
+    private var confirmedSeek: (request: PlaybackSeek, time: TimeInterval)?
     private var commandID: UUID?
     private var commandTimeout: Task<Void, Never>?
     private var artworkID: UUID?
@@ -139,11 +142,17 @@ final class OverlayModel: ObservableObject {
 
     func send(_ command: PlaybackCommand) {
         guard canControl else { return }
+        let outgoing: PlaybackCommand
         switch command {
         case .previous where !permissions.previous, .next where !permissions.next, .seek where !permissions.seek:
             return
-        default: break
+        case .seek(let position):
+            guard let request = PlaybackSeek(position: position, duration: duration) else { return }
+            pendingSeek = request
+            outgoing = .seek(request.target)
+        default: outgoing = command
         }
+        confirmedSeek = nil
         controlError = nil
         let id = UUID()
         commandID = id
@@ -152,7 +161,7 @@ final class OverlayModel: ObservableObject {
             do { try await Task.sleep(for: .seconds(6)) } catch { return }
             self?.finishCommand(id, succeeded: false)
         }
-        spotify.send(command) { [weak self] succeeded in
+        spotify.send(outgoing) { [weak self] succeeded in
             self?.finishCommand(id, succeeded: succeeded)
         }
     }
@@ -161,6 +170,12 @@ final class OverlayModel: ObservableObject {
         guard id == commandID else { return }
         commandTimeout?.cancel()
         commandID = nil
+        if let request = pendingSeek, succeeded {
+            confirmedSeek = (request, CACurrentMediaTime())
+            setClock(position: request.target, playing: isPlaying)
+            seekRevision &+= 1
+        }
+        pendingSeek = nil
         sendingCommand = false
         controlError = succeeded ? nil : "Spotify couldn’t complete that action."
         // Discard any older state request before reading the result of this command.
@@ -289,6 +304,14 @@ final class OverlayModel: ObservableObject {
                 if spotifyTrack?.id != playback.track.id {
                     setSpotifyTrack(playback.track)
                 }
+                if let seek = confirmedSeek {
+                    let age = CACurrentMediaTime() - seek.time
+                    if seek.request.shouldRetry(reported: playback.position, playing: playback.isPlaying,
+                                                sinceConfirmation: age) {
+                        return 0.2
+                    }
+                    confirmedSeek = nil
+                }
                 if permissions != playback.permissions { permissions = playback.permissions }
                 loadTimedLyricsIfNeeded(for: playback.track)
                 setClock(position: playback.position, playing: playback.isPlaying)
@@ -317,6 +340,8 @@ final class OverlayModel: ObservableObject {
         nextLine = nil
         previousLine = nil
         permissions = PlaybackPermissions()
+        pendingSeek = nil
+        confirmedSeek = nil
         commandID = nil
         sendingCommand = false
         commandTimeout?.cancel()

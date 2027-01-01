@@ -121,6 +121,7 @@ struct LyricsTests {
         precondition(invalid.cues[0].text == "a b" && invalid.cues[0].words.isEmpty)
         print("Line timing, inline word timing, repeated lines and adjusted seeking passed")
         checkKaraoke()
+        checkSeeking()
 
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [CatalogStub.self]
@@ -133,6 +134,7 @@ struct LyricsTests {
         for title in ["Karaoke", "No legacy", "Broken"] {
             let result = try await catalog.match(title: title, artist: "A+B & C", album: "Album", duration: 120)
             precondition(result?.cues.first?.text == "First test")
+            precondition(result?.syncMode == (title == "Broken" ? .line : .word))
             precondition(result?.cues.first?.words.count == (title == "Broken" ? 0 : 2))
         }
         let exact = try await lookup("Exact")
@@ -156,9 +158,31 @@ struct LyricsTests {
         print("Catalog lookups and rate limiting passed")
     }
 
+    static func checkSeeking() {
+        // A tap and a drag ending in the same place use the same scale.
+        let scale = SeekScale(duration: 180, width: 332, inset: 16)
+        precondition(scale.position(at: -20) == 0)
+        precondition(scale.position(at: 166) == 90)
+        precondition(scale.position(at: 370) == 180)
+        precondition(SeekScale(duration: 180, width: 0, inset: 16).position(at: 0) == nil)
+        for time in stride(from: 180.0, through: 0, by: -0.25) {
+            let target = scale.position(at: scale.center(for: time))!
+            precondition(abs(target - time) < 0.00001)
+        }
+        precondition(PlaybackSeek(position: -10, duration: 180)?.target == 0)
+        precondition(PlaybackSeek(position: 180, duration: 180)?.target == 179.999)
+        precondition(PlaybackSeek(position: .nan, duration: 180) == nil)
+        let request = PlaybackSeek(position: 90, duration: 180)!
+        precondition(request.shouldRetry(reported: 15, playing: true, sinceConfirmation: 0.15))
+        precondition(!request.shouldRetry(reported: 90.9, playing: true, sinceConfirmation: 0.9))
+        precondition(!request.shouldRetry(reported: 90, playing: false, sinceConfirmation: 0.9))
+        precondition(!request.shouldRetry(reported: 15, playing: true, sinceConfirmation: 1.1))
+        print("Seek bar mapping, endpoint limits and stale playback handling passed")
+    }
+
     static func checkKaraoke() {
         let lyrics = Lyricsfile.parse(timedFile, title: "Example")!
-        precondition(lyrics.cues.count == 3 && lyrics.duration >= 11)
+        precondition(lyrics.cues.count == 3 && lyrics.duration >= 11 && lyrics.syncMode == .word)
         let cue = lyrics.cues[0]
         precondition(cue.highlight(at: 1.4) == nil)
         precondition(cue.highlight(at: 1.5)?.upcoming == "First test")

@@ -21,11 +21,13 @@ You’ll need an iPhone running iOS 17 or later and the Spotify app on the same 
 
 The **Immersive** layout scrolls with the song and highlights the current line. Scroll back to read an earlier verse without changing playback. Tap **Follow lyrics** to return to the line playing now.
 
-To hear a line again, tap it. You can also drag the playback slider, pause, or skip tracks. Spotify decides which controls are available for each song.
+To hear a line again, tap it. Tap the playback bar to jump to a time, or drag to preview the time and lift your finger to seek. You can also pause or skip tracks. Spotify decides which controls are available for each song.
 
 ### Karaoke mode
 
 Tap the microphone beside **aA** to highlight words as they’re sung. Tap again to turn it off. The button lights up when karaoke is on. It controls highlighting only and never records audio.
+
+While karaoke is on, the label between the timestamps shows **Word Sync** when the song has word timings and **Line Sync** when it only has timed lines.
 
 The same setting applies to Picture in Picture. Lyric Float remembers your choice and follows whole lines whenever a song or verse has no word timing. In Classic, open **Options → Display → Karaoke mode**. The Lock Screen always shows whole lines.
 

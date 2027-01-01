@@ -96,10 +96,15 @@ struct NowPlaying: View {
 
     private var transport: some View {
         VStack(spacing: 0) {
+            let trackID = model.trackID
             SeekBar(progress: model.progress, duration: model.duration, theme: theme,
-                    enabled: model.canControl && model.permissions.seek) { model.send(.seek($0)) }
-                .id(model.trackID)
-                .padding(.horizontal, 8)
+                    mode: model.settings.karaokeEnabled && model.spotifyStatus == nil ? model.lyrics?.syncMode : nil,
+                    enabled: model.canControl && model.permissions.seek, pending: model.pendingSeek?.target) {
+                guard trackID == model.trackID else { return }
+                model.send(.seek($0))
+            }
+            .id(trackID)
+            .padding(.horizontal, 8)
             HStack(spacing: 0) {
                 Button(action: timing) {
                     ViewThatFits(in: .horizontal) {
@@ -195,31 +200,82 @@ private struct SeekBar: View {
     @ObservedObject var progress: PlaybackProgress
     let duration: TimeInterval
     let theme: LyricTheme
+    let mode: Lyrics.SyncMode?
     let enabled: Bool
+    let pending: TimeInterval?
     let seek: (TimeInterval) -> Void
-    @State private var dragging: Double?
+    @GestureState private var preview: TimeInterval?
 
     var body: some View {
+        let position = min(preview ?? pending ?? progress.position, duration)
         VStack(spacing: 0) {
-            let position = min(dragging ?? progress.position, duration)
-            if enabled || dragging != nil {
-                Slider(value: Binding(get: { position }, set: { dragging = $0 }), in: 0...duration) { editing in
-                    if !editing, let value = dragging {
-                        dragging = nil
-                        if enabled { seek(value) }
+            if enabled || pending != nil {
+                GeometryReader { geometry in
+                    let scale = SeekScale(duration: duration, width: geometry.size.width, inset: 16)
+                    let center = scale.center(for: position)
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(theme.secondary.opacity(0.32)).frame(height: 5)
+                        Capsule().fill(theme.highlight).frame(width: center, height: 5)
+                        thumb.offset(x: center - scale.inset)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                            .updating($preview) { touch, value, _ in
+                                value = scale.position(at: touch.location.x)
+                            }
+                            .onEnded { touch in
+                                // Use the actual release coordinate, even for a tap with no movement.
+                                if enabled, let target = scale.position(at: touch.location.x) {
+                                    seek(target)
+                                }
+                            }
+                    )
+                }
+                .frame(height: 44)
+                .environment(\.layoutDirection, .leftToRight)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Playback position")
+                .accessibilityValue("\(time(position)) of \(time(duration))")
+                .accessibilityAdjustableAction { direction in
+                    guard enabled else { return }
+                    switch direction {
+                    case .increment: seek(position + 10)
+                    case .decrement: seek(position - 10)
+                    @unknown default: break
                     }
                 }
-                .accessibilityLabel("Playback position")
-                .accessibilityValue(time(position))
+                .disabled(!enabled)
             } else {
-                ProgressView(value: position, total: duration).frame(height: 32)
+                ProgressView(value: position, total: duration).frame(height: 44)
             }
-            HStack {
-                Text(time(position))
-                Spacer()
-                Text(time(duration))
+
+            HStack(spacing: 4) {
+                Text(time(position)).frame(maxWidth: .infinity, alignment: .leading)
+                if let mode {
+                    Text(mode == .word ? "Word Sync" : "Line Sync")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(mode == .word ? theme.highlight : theme.secondary)
+                }
+                Text(time(duration)).frame(maxWidth: .infinity, alignment: .trailing)
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
             .font(.caption.monospacedDigit()).foregroundStyle(theme.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var thumb: some View {
+        let handle = Capsule().fill(.white).frame(width: 32, height: 20)
+        if #available(iOS 26.0, *), preview != nil {
+            Capsule().fill(.white.opacity(0.32)).frame(width: 32, height: 20)
+                .glassEffect(.regular, in: Capsule())
+                .scaleEffect(1.18)
+        } else {
+            handle.shadow(color: .black.opacity(0.16), radius: 2, y: 1)
+                .scaleEffect(preview == nil ? 1 : 1.12)
         }
     }
 
@@ -261,6 +317,11 @@ private struct ScrollingLyrics: View {
                     withAnimation(reduceMotion || old == current ? nil : .easeInOut(duration: 0.32)) {
                         proxy.scrollTo(destination, anchor: .center)
                     }
+                }
+                .onChange(of: model.seekRevision) {
+                    guard browsing else { return }
+                    browsing = false
+                    proxy.scrollTo(model.activeIndex ?? 0, anchor: .center)
                 }
                 .overlay(alignment: .bottom) {
                     if browsing {

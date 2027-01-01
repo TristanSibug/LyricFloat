@@ -61,6 +61,7 @@
                 1A2B3C4D0000000000000064,
                 1A2B3C4D0000000000000063,
                 1A2B3C4D0000000000000062,
+                1A2B3C4D0000000000000066,
                 1A2B3C4D0000000000000060,
                 1A2B3C4D0000000000000012,
                 1A2B3C4D0000000000000013,
@@ -96,6 +97,7 @@
                 1A2B3C4D0000000000000074,
                 1A2B3C4D0000000000000073,
                 1A2B3C4D0000000000000072,
+                1A2B3C4D0000000000000076,
                 1A2B3C4D0000000000000070,
                 1A2B3C4D0000000000000022,
                 1A2B3C4D0000000000000023,
@@ -219,7 +221,9 @@
         };
         1A2B3C4D0000000000000083 = { isa = PBXBuildFile; productRef = 1A2B3C4D0000000000000082; };
         1A2B3C4D0000000000000062 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Karaoke.swift; sourceTree = "<group>"; };
+        1A2B3C4D0000000000000066 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackSeek.swift; sourceTree = "<group>"; };
         1A2B3C4D0000000000000072 = { isa = PBXBuildFile; fileRef = 1A2B3C4D0000000000000062; };
+        1A2B3C4D0000000000000076 = { isa = PBXBuildFile; fileRef = 1A2B3C4D0000000000000066; };
         1A2B3C4D0000000000000063 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KaraokeLine.swift; sourceTree = "<group>"; };
         1A2B3C4D0000000000000073 = { isa = PBXBuildFile; fileRef = 1A2B3C4D0000000000000063; };
         1A2B3C4D0000000000000064 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Lyricsfile.swift; sourceTree = "<group>"; };
