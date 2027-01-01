@@ -1,78 +1,93 @@
 # Lyric Float
 
-Follow Spotify lyrics while you use other apps or lock your iPhone. Lyric Float reads playback from Spotify on the same phone and looks up timed lyrics on LRCLIB.
-
-You’ll need iOS 17 or later. Continuous Lock Screen sync requires iOS 26.
-
-[Privacy policy](PRIVACY.md)
+Follow Spotify lyrics on your iPhone. Read along in the app, keep a floating window over other apps, or see the next line on your Lock Screen.
 
 <p align="center">
-  <img src="docs/screenshots/now-playing.png" width="240" alt="Lyric Float now playing in the Sunrise theme">
-  <img src="docs/screenshots/floating-lyrics-compact.png" width="240" alt="Compact Picture in Picture lyrics window">
+  <img src="docs/screenshots/now-playing.png" width="260" alt="Immersive view with the current line highlighted above Spotify playback controls">
+  <img src="docs/screenshots/floating-lyrics-compact.png" width="260" alt="Picture in Picture showing the album cover, song title, current lyric and next line">
 </p>
+
+This guide covers **Lyric Float 2.0**. If you’re using 1.x, see the [1.0.3 guide](https://github.com/TristanSibug/LyricFloat/blob/v1.0.3/README.md).
 
 ## Install and connect
 
-1. Download `LyricFloat.ipa` from [GitHub Releases](https://github.com/TristanSibug/LyricFloat/releases). Sideload it with AltStore and choose **Keep App Extensions**.
-2. Play a song in Spotify, then open **Lyric Float** and tap **Connect Spotify**. Approve the connection in Spotify.
-3. When lyrics appear, tap **Float lyrics** or **Show on Lock Screen**.
+You’ll need an iPhone running iOS 17 or later and the Spotify app on the same phone. Continuous Lock Screen sync requires iOS 26.
 
-If you installed the previous App Remote build, update it with the same AltStore account. The app now appears as **Lyric Float** and can reuse its saved Spotify connection and appearance settings. If you also installed the older Spotify Web API build, you can remove that separate app from your iPhone.
+1. Download `LyricFloat.ipa` from [GitHub Releases](https://github.com/TristanSibug/LyricFloat/releases) and sideload it with AltStore. Choose **Keep App Extensions** for Lock Screen lyrics. If you’re updating, use the same AltStore account as before.
+2. Start a song in Spotify. Open Lyric Float, tap **Connect Spotify**, and approve the connection in Spotify.
+3. Once the lyrics appear, tap **Float lyrics** to use Picture in Picture or **Lock Screen** to start a Live Activity.
 
-## Appearance and playback
+## Read along or replay a verse
 
-Open **Options** to change the theme, lyric font, or Home Screen icon. The theme and font apply to both Picture in Picture and the Lock Screen.
+The **Immersive** layout scrolls with the song and highlights the current line. Scroll back to read an earlier verse without changing playback. Tap **Follow lyrics** to return to the line playing now.
 
-If the lyrics lag behind the music, open **Options → Timing adjustment** and increase the value. If they appear too soon, decrease it. Each step changes the timing by a quarter of a second. Tap **Reset to zero** to undo the adjustment. Timing resets when the song changes.
+To hear a line again, tap it. You can also drag the playback slider, pause, or skip tracks. Spotify decides which controls are available for each song.
 
-### When lyrics are missing
+## Customize the display
 
-If LRCLIB can’t find timed lyrics for your album, Lyric Float checks other releases of the song. The title and artist must match, and the duration must be within two seconds. Some songs only have plain text, which Lyric Float can’t sync.
-
-### Lock Screen sessions
-
-On iOS 26, **Show on Lock Screen** follows playback across songs for up to 15 minutes. iOS may show a separate progress card. If iOS declines background sync, Lyric Float removes the lyrics card and shows the reason in the app. When a session ends, tap **Show on Lock Screen** to start another.
-
-On earlier versions of iOS, lyrics can stop updating when iOS suspends the app. Tap the card to reopen Lyric Float and refresh it. [About Live Activities](https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities)
-
-## Screenshots
+Tap **aA** beside the playback controls or open the three-dot menu and choose **Display**. You can change the text size, center the lyrics, or turn off **Album colors**. Choose **Classic** if you prefer a preview of the floating window in place of the scrolling lyrics.
 
 <p align="center">
-  <img src="docs/screenshots/lock-screen.jpg" width="540" alt="Live lyrics below Spotify’s Lock Screen player on iOS 26">
+  <img src="docs/screenshots/options-menu.png" width="240" alt="Options menu with Display, Theme, App Icon, Font and Timing adjustment">
+  <img src="docs/screenshots/display-settings.png" width="240" alt="Display settings with Immersive, album colors, album tint and two lyric lines selected">
 </p>
 
-<details>
-<summary>Themes, icons, and lyric fonts</summary>
+The **Options** menu also lets you change the theme, lyric font, and Home Screen icon.
 
-<p>
-  <img src="docs/screenshots/theme-picker.png" width="200" alt="Theme picker with Sunrise selected">
-  <img src="docs/screenshots/app-icon-picker.png" width="200" alt="Home Screen app icon picker">
-  <img src="docs/screenshots/lyrics-font-picker.png" width="200" alt="System, Rounded, Serif, and Monospaced lyric fonts">
+### Picture in Picture
+
+Under **Display → Floating window**, choose a background that matches your theme, **OLED black**, or **Album tint**. In Immersive mode, turn off **Show album art and song title** to give the lyrics more room. The playback progress bar stays visible either way.
+
+| Lyric lines | What the window shows |
+| --- | --- |
+| 1 | Current line only |
+| 2 | Current and next lines |
+| 3 | Previous, current, and next lines |
+
+### Lock Screen and Dynamic Island
+
+Tap **Lock Screen** in Immersive or **Show on Lock Screen** in Classic. The lyrics card shows the current line and the next one. Spotify’s player already shows the song details and progress. On supported iPhones, press and hold the Dynamic Island to see the lyrics.
+
+<p align="center">
+  <img src="docs/screenshots/lock-screen.jpg" width="520" alt="Two lines of lyrics below Spotify’s Lock Screen player and the iOS sync indicator">
 </p>
 
-</details>
+On **iOS 26**, lyrics can follow playback across songs for up to 15 minutes per session. iOS may show a separate sync indicator. A pause or lost Spotify connection lasting 30 seconds can end the session early. To start another session, tap **Lock Screen** again.
 
-<details>
-<summary>Setup and playback controls</summary>
+On **iOS 17 and 18**, updates may stop when iOS suspends the app. Tap the lyrics card to reopen Lyric Float and refresh it.
 
-<p>
-  <img src="docs/screenshots/connect-spotify.png" width="220" alt="Connect Spotify screen">
-  <img src="docs/screenshots/options-menu.png" width="220" alt="Options menu with theme, app icon, font, and disconnect controls">
-</p>
-<p>
-  <img src="docs/screenshots/floating-lyrics-large.png" width="220" alt="Expanded Picture in Picture lyrics window">
-  <img src="docs/screenshots/lock-screen-sync.png" width="220" alt="In-app view while the Lock Screen sync session is active">
-</p>
+## Troubleshooting
 
-</details>
+**Lyrics out of sync?** Tap the clock beside the playback controls or open **Options → Timing adjustment**. Increase the value if lyrics appear late and decrease it if they appear early. Each step changes the timing by 0.25 seconds. Tap **Reset to zero** to undo the adjustment. It also resets when the song changes.
 
-## Build an IPA without a Mac
+**No timed lyrics found?** Lyric Float looks up synced lyrics on [LRCLIB](https://lrclib.net/). If the album lookup fails to find a match, the app checks other releases with the same title and artist and a duration within two seconds. Some songs only have plain text, which has no timing information.
 
-In GitHub Actions, choose **Build Lyric Float for iPhone → Run workflow** and select your branch. Enter your Spotify app’s public client ID or set the repository variable `SPOTIFY_CLIENT_ID` under **Settings → Secrets and variables → Actions → Variables**. Never supply a client secret. Register the Spotify app as described below.
+To disconnect, choose **Options → Disconnect Spotify**. This removes the saved Spotify token from your iPhone. [Privacy policy for 2.0](https://github.com/TristanSibug/LyricFloat/blob/473c65a0eaf679deb1434a088a6f73fb04cf9036/PRIVACY.md)
 
-Download the **LyricFloat** artifact from the completed run within three days. Unzip it and sideload `LyricFloat.ipa` as described above. Without a client ID the workflow runs the tests and checks compilation, then skips packaging because Spotify would be unavailable.
+## Build from source
 
-## Run the offline lyrics tests
+The [2.0 source](https://github.com/TristanSibug/LyricFloat/tree/473c65a0eaf679deb1434a088a6f73fb04cf9036) uses Spotify’s iOS SDK 5.0.1 via Swift Package Manager. In your [Spotify Dashboard](https://developer.spotify.com/dashboard), enable **iOS** for your app and register the following values.
+
+| Setting | Value |
+| --- | --- |
+| Bundle ID | `app.lyricfloat.remote` |
+| Redirect URI | `app.lyricfloat.remote.oauth://callback` |
+
+Use your app’s public client ID for `SPOTIFY_CLIENT_ID`. Never include a client secret. [Spotify iOS setup](https://developer.spotify.com/documentation/ios/getting-started)
+
+### Build an IPA without a Mac
+
+1. In your fork, open **Actions → Build Lyric Float for iPhone → Run workflow** and select the branch you want to build.
+2. Enter the public client ID or set the repository variable `SPOTIFY_CLIENT_ID` under **Settings → Secrets and variables → Actions → Variables**. Without a client ID, the workflow runs the tests and checks compilation but skips IPA packaging.
+3. Download the **LyricFloat** artifact within three days of the completed run. Unzip it and sideload `LyricFloat.ipa` with AltStore.
+
+### Build in Xcode
+
+Open `LyricFloat.xcodeproj` in Xcode 26 or later. Set `SPOTIFY_CLIENT_ID` in the app target’s build settings, choose your signing team for the app and Live Activity extension, and select your iPhone.
+
+Lyric lookup sends the track’s title, artist, duration, and album name when available to LRCLIB. Review the [Spotify Developer Policy](https://developer.spotify.com/policy) before distributing a Spotify-connected build.
+
+### Run the offline lyrics tests
 
 With Swift 6.2 on Linux or macOS, run these commands from the repository root. The tests use local responses for LRCLIB and require no Spotify account.
 
@@ -81,11 +96,3 @@ mkdir -p .build
 swiftc LyricFloat/Lyrics.swift LyricFloat/LyricsCatalog.swift Tests/LyricsTests.swift -o .build/lyrics-tests
 .build/lyrics-tests
 ```
-
-## Build from source
-
-Open `LyricFloat.xcodeproj` in Xcode 26 or later. The project pins Spotify’s iOS SDK at 5.0.1 via Swift Package Manager.
-
-In your Spotify Dashboard app settings, enable **iOS** and register the bundle ID `app.lyricfloat.remote` and redirect URI `app.lyricfloat.remote.oauth://callback`. Set `SPOTIFY_CLIENT_ID` to your Spotify app’s public Client ID in Xcode and choose an iPhone target. [Spotify iOS setup](https://developer.spotify.com/documentation/ios/getting-started)
-
-Lyric lookup sends the track’s title, artist, album, and duration to LRCLIB. Verify that the use case is permitted before distributing a Spotify-connected build. [Spotify Developer Policy](https://developer.spotify.com/policy)
