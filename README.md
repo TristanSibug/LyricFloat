@@ -64,6 +64,8 @@ On **iOS 17 and 18**, updates may stop when iOS suspends the app. Tap the lyrics
 
 ## Troubleshooting
 
+**Spotify connection interrupted?** When you return to Lyric Float, it checks what’s playing. If the connection fails, start a song in Spotify and tap **Reconnect Spotify** in Immersive or Classic. You can leave your saved account connected.
+
 **Lyrics out of sync?** Tap the clock beside the playback controls or open **Options → Timing adjustment**. Increase the value if lyrics appear late and decrease it if they appear early. Each step changes the timing by 0.25 seconds. Tap **Reset to zero** to undo the adjustment. It also resets when the song changes.
 
 **No timed lyrics found?** Lyric Float looks up synced lyrics on [LRCLIB](https://lrclib.net/). If the album lookup fails to find a match, the app checks other releases with the same title and artist and a duration within two seconds. Some songs only have plain text, which has no timing information.

@@ -123,6 +123,7 @@ struct LyricsTests {
         checkKaraoke()
         checkSeeking()
         checkLockScreenIDs()
+        checkSpotifyRecovery()
 
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [CatalogStub.self]
@@ -156,6 +157,41 @@ struct LyricsTests {
             }
         }
         print("Catalog lookups and rate limiting passed")
+    }
+
+    static func checkSpotifyRecovery() {
+        var session = SpotifySession.signedOut(nil)
+        session.resume(showingLyrics: false)
+        precondition(session.canAuthorize && !session.hasAccount)
+        precondition(!session.shouldPoll(foreground: true, showingLyrics: false))
+
+        session = .ready
+        precondition(!session.shouldPoll(foreground: false, showingLyrics: false))
+        session.resume(showingLyrics: false)
+        precondition(session == .checking && session.hasAccount && !session.canAuthorize)
+        precondition(session.shouldPoll(foreground: true, showingLyrics: false))
+
+        session = .interrupted("Offline")
+        session.resume(showingLyrics: false)
+        precondition(session.canAuthorize && session.hasAccount)
+        precondition(session.shouldPoll(foreground: true, showingLyrics: false))
+        session = .authorizing(reconnecting: session.hasAccount)
+        session.resume(showingLyrics: false)
+        precondition(!session.canAuthorize && !session.shouldPoll(foreground: true, showingLyrics: true))
+        session.finishAuthorization(error: "Cancelled")
+        precondition(session == .interrupted("Cancelled") && session.canAuthorize)
+        session = .authorizing(reconnecting: true)
+        session.finishAuthorization(error: nil)
+        precondition(session == .checking)
+
+        session = .ready
+        precondition(session.shouldPoll(foreground: false, showingLyrics: true))
+        session.resume(showingLyrics: true)
+        precondition(session == .ready)
+        session = .authorizing(reconnecting: false)
+        session.finishAuthorization(error: "Cancelled")
+        precondition(session == .signedOut("Cancelled") && session.canAuthorize)
+        print("Spotify resume, retry, cancellation and background display checks passed")
     }
 
     static func checkLockScreenIDs() {

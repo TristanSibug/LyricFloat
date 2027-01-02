@@ -38,10 +38,8 @@ final class Spotify: NSObject, @preconcurrency SPTAppRemoteDelegate {
         case openSpotify
         case authorizationRejected(String?)
         case authorizationTimedOut
-        case savedConnectionUnavailable
-        case connectionFailed(Int?)
+        case connectionFailed
         case keychain
-        case reconnecting
         case playbackUnavailable
         case playbackTimedOut
 
@@ -50,29 +48,25 @@ final class Spotify: NSObject, @preconcurrency SPTAppRemoteDelegate {
             case .notConfigured: "App Remote is unavailable in this build."
             case .openSpotify: "Install Spotify and start a song, then try again."
             case .authorizationRejected(let code):
-                code.map { "Spotify rejected App Remote access (\($0))." } ?? "Spotify rejected App Remote access."
+                code.map { "Spotify rejected access (\($0))." } ?? "Spotify rejected access."
             case .authorizationTimedOut: "Spotify didn’t finish connecting. Check that a song is playing and try again."
-            case .savedConnectionUnavailable: "Start a song in Spotify. Tap Connect Spotify if it needs permission again."
-            case .connectionFailed(let code):
-                code.map { "App Remote couldn’t connect (\($0)). Start a song and try again." } ??
-                    "App Remote couldn’t connect. Start a song and try again."
-            case .reconnecting: "App Remote disconnected. Reconnecting…"
+            case .connectionFailed:
+                "Couldn’t reach Spotify. Make sure a song is playing and try again."
             case .keychain: "Lyric Float couldn’t remove the saved Spotify connection."
-            case .playbackUnavailable: "App Remote couldn’t read playback."
-            case .playbackTimedOut: "App Remote stopped responding."
+            case .playbackUnavailable: "Couldn’t read Spotify playback."
+            case .playbackTimedOut: "Spotify stopped responding."
             }
         }
     }
 
-    private let remote: SPTAppRemote?
+    private var remote: SPTAppRemote?
     private let clientID: String?
     private var savedToken: String?
-    var isConfigured: Bool { remote != nil }
+    var isConfigured: Bool { clientID != nil }
     var hasSavedConnection: Bool { savedToken != nil }
 
     private var foreground = false
-    private var retryConnectionAfter = Date.distantPast
-    private var connection: (continuation: CheckedContinuation<Void, Error>, restoring: Bool)?
+    private var connection: (continuation: CheckedContinuation<Void, Error>, restoring: Bool, started: Bool)?
     private var connectionTimeout: Task<Void, Never>?
     private var playbackRequest: (id: UUID, continuation: CheckedContinuation<SpotifyPlayback?, Error>)?
     private var playbackTimeout: Task<Void, Never>?
@@ -83,40 +77,40 @@ final class Spotify: NSObject, @preconcurrency SPTAppRemoteDelegate {
         let id = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if id.isEmpty || id.hasPrefix("$(") {
             clientID = nil
-            remote = nil
         } else {
             clientID = id
-            let configuration = SPTConfiguration(clientID: id, redirectURL: Self.redirectURL)
-            remote = SPTAppRemote(configuration: configuration, logLevel: .none)
             savedToken = RemoteAuthorizationStore.read(clientID: id)
         }
         super.init()
-        remote?.delegate = self
     }
 
-    func connect(restoring: Bool = false) async throws {
-        guard let remote else { throw Failure.notConfigured }
-        guard connection == nil else { return }
-        guard !remote.isConnected else { return }
-        if restoring {
-            guard let savedToken else { throw Failure.savedConnectionUnavailable }
-            remote.connectionParameters.accessToken = savedToken
-        } else {
-            remote.connectionParameters.accessToken = nil
-        }
+    func authorize() async throws {
+        try await connect(restoring: false)
+    }
+
+    private func connect(restoring: Bool) async throws {
+        guard let clientID else { throw Failure.notConfigured }
+        guard connection == nil, !restoring || savedToken != nil else { throw Failure.connectionFailed }
+
+        // Give each attempt its own delegate source. A delayed disconnect from
+        // the old Spotify process must never tear down the new connection.
+        discardRemote()
+        let configuration = SPTConfiguration(clientID: clientID, redirectURL: Self.redirectURL)
+        let remote = SPTAppRemote(configuration: configuration, logLevel: .none)
+        self.remote = remote
+        remote.delegate = self
+        remote.connectionParameters.accessToken = restoring ? savedToken : nil
 
         try await withCheckedThrowingContinuation { continuation in
-            connection = (continuation, restoring)
-            retryConnectionAfter = .distantPast
-            connectionTimeout = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(restoring ? 8 : 60)) } catch { return }
-                self?.completeConnection(.failure(restoring ? Failure.savedConnectionUnavailable : Failure.authorizationTimedOut))
-            }
+            connection = (continuation, restoring, false)
             if restoring {
                 requestConnection()
             } else {
-                remote.authorizeAndPlayURI("") { [weak self] opened in
-                    if !opened { self?.completeConnection(.failure(Failure.openSpotify)) }
+                // Only a button tap may open Spotify or request new permission.
+                startTimeout(seconds: 60, failure: .authorizationTimedOut)
+                remote.authorizeAndPlayURI("") { [weak self, weak remote] opened in
+                    guard let self, let remote, remote === self.remote else { return }
+                    if !opened { self.completeConnection(.failure(Failure.openSpotify)) }
                 }
             }
         }
@@ -143,20 +137,26 @@ final class Spotify: NSObject, @preconcurrency SPTAppRemoteDelegate {
     }
 
     func setActivity(foreground: Bool, showingLyrics: Bool) {
+        let returning = foreground && !self.foreground
         self.foreground = foreground
         if foreground {
+            if returning, connection?.restoring == false, remote?.connectionParameters.accessToken == nil {
+                // Allow for the URL callback arriving just after the scene becomes active.
+                startTimeout(seconds: 8, failure: .authorizationTimedOut)
+            }
             requestConnection()
-        } else if !foreground, !showingLyrics, connection == nil {
-            suspend()
+        } else if !showingLyrics {
+            if connection?.restoring == false { return } // Spotify is handling authorization.
+            cancelPlaybackRead()
+            discardRemote()
         }
     }
 
     func disconnect() throws {
         if let clientID, !RemoteAuthorizationStore.remove(clientID: clientID) { throw Failure.keychain }
         savedToken = nil
-        artworkTrack = nil
-        remote?.connectionParameters.accessToken = nil
-        suspend()
+        cancelPlaybackRead()
+        discardRemote()
     }
 
     func fetchArtwork(for id: String, completion: @escaping (UIImage?) -> Void) {
@@ -182,16 +182,21 @@ final class Spotify: NSObject, @preconcurrency SPTAppRemoteDelegate {
     }
 
     func cancelPlaybackRead() {
+        if connection?.restoring == true {
+            completeConnection(.failure(CancellationError()))
+        }
         if let id = playbackRequest?.id {
             completePlayback(id: id, result: .failure(CancellationError()))
         }
     }
 
     func playback() async throws -> SpotifyPlayback? {
-        guard let remote else { throw Failure.notConfigured }
-        guard remote.isConnected, let player = remote.playerAPI else {
-            requestConnection()
-            throw Failure.reconnecting
+        if remote?.isConnected != true || remote?.playerAPI == nil {
+            try await connect(restoring: true)
+            try Task.checkCancellation()
+        }
+        guard let remote, remote.isConnected, let player = remote.playerAPI else {
+            throw Failure.connectionFailed
         }
         guard playbackRequest == nil else { throw Failure.playbackUnavailable }
 
@@ -230,18 +235,27 @@ final class Spotify: NSObject, @preconcurrency SPTAppRemoteDelegate {
     }
 
     private func requestConnection() {
-        guard let remote, !remote.isConnected, remote.connectionParameters.accessToken != nil,
-              Date() >= retryConnectionAfter else { return }
-        retryConnectionAfter = Date().addingTimeInterval(8)
+        guard let remote, connection?.started == false,
+              remote.connectionParameters.accessToken != nil else { return }
+        connection?.started = true
+        startTimeout(seconds: 8, failure: .connectionFailed)
         remote.connect()
     }
 
-    private func suspend() {
-        retryConnectionAfter = .distantPast
-        if let id = playbackRequest?.id {
-            completePlayback(id: id, result: .failure(Failure.reconnecting))
+    private func startTimeout(seconds: Int, failure: Failure) {
+        connectionTimeout?.cancel()
+        connectionTimeout = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.completeConnection(.failure(failure))
         }
-        remote?.disconnect()
+    }
+
+    private func discardRemote() {
+        let previous = remote
+        remote = nil
+        previous?.disconnect()
+        artworkTrack = nil
     }
 
     private func completeConnection(_ result: Result<Void, Error>) {
@@ -250,10 +264,10 @@ final class Spotify: NSObject, @preconcurrency SPTAppRemoteDelegate {
         connectionTimeout?.cancel()
         connectionTimeout = nil
         if case .failure = result {
-            remote?.connectionParameters.accessToken = nil
-            suspend()
+            discardRemote()
         } else if !pending.restoring, let clientID, let token = remote?.connectionParameters.accessToken {
-            if RemoteAuthorizationStore.save(token, clientID: clientID) { savedToken = token }
+            savedToken = token
+            _ = RemoteAuthorizationStore.save(token, clientID: clientID)
         }
         pending.continuation.resume(with: result)
     }
@@ -263,23 +277,32 @@ final class Spotify: NSObject, @preconcurrency SPTAppRemoteDelegate {
         playbackRequest = nil
         playbackTimeout?.cancel()
         playbackTimeout = nil
+        // A timed-out SDK can still claim to be connected. The next read must
+        // open a fresh transport, except when we only cancelled an obsolete poll.
+        if case .failure(let error) = result, !(error is CancellationError) {
+            discardRemote()
+        }
         request.continuation.resume(with: result)
     }
 
     func appRemoteDidEstablishConnection(_ appRemote: SPTAppRemote) {
+        guard appRemote === remote else { return }
         completeConnection(.success(()))
     }
 
     func appRemote(_ appRemote: SPTAppRemote, didFailConnectionAttemptWithError error: Error?) {
-        let failure = connection?.restoring == true
-            ? Failure.savedConnectionUnavailable
-            : Failure.connectionFailed(error.map { ($0 as NSError).code })
-        completeConnection(.failure(failure))
+        guard appRemote === remote else { return }
+        completeConnection(.failure(Failure.connectionFailed))
     }
 
     func appRemote(_ appRemote: SPTAppRemote, didDisconnectWithError error: Error?) {
-        if let id = playbackRequest?.id {
-            completePlayback(id: id, result: .failure(Failure.reconnecting))
+        guard appRemote === remote else { return }
+        if connection != nil {
+            completeConnection(.failure(Failure.connectionFailed))
+        } else if let id = playbackRequest?.id {
+            completePlayback(id: id, result: .failure(Failure.connectionFailed))
+        } else {
+            discardRemote()
         }
     }
 }

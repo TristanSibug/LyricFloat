@@ -114,7 +114,7 @@ private struct OverlayView: View {
     }
 
     private var immersive: Bool {
-        model.isSpotifyConnected && model.settings.layout == .immersive
+        model.spotifySession.hasAccount && model.settings.layout == .immersive
     }
 
     private var classic: some View {
@@ -122,7 +122,7 @@ private struct OverlayView: View {
             VStack(alignment: .leading, spacing: 20) {
                 header
 
-                if let title = model.title {
+                if model.spotifySession == .ready, let title = model.title {
                     track(title: title)
                         .padding(.top, 6)
                 }
@@ -148,18 +148,15 @@ private struct OverlayView: View {
         VStack(alignment: .leading, spacing: 12) {
             titleBar
 
-            if !model.isSpotifyConnected, model.canConnectSpotify {
-                Button(model.isConnectingSpotify ? "Connecting…" : "Connect Spotify") {
-                    Task { await model.connectSpotify() }
+            if !immersive {
+                if model.canConnectSpotify {
+                    SpotifyConnectButton(model: model, theme: theme)
                 }
-                .buttonStyle(ThemedButtonStyle(theme: theme))
-                .disabled(model.isConnectingSpotify)
-            }
-
-            if let message = model.spotifyStatus, !immersive {
-                Text(message)
-                    .font(.footnote)
-                    .foregroundStyle(theme.secondary)
+                if case .signedOut(let error?) = model.spotifySession {
+                    Text(error)
+                        .font(.footnote)
+                        .foregroundStyle(theme.secondary)
+                }
             }
         }
     }
@@ -171,12 +168,20 @@ private struct OverlayView: View {
                     .font(.title2.bold())
                     .accessibilityAddTraits(.isHeader)
 
-                if model.isSpotifyConnected {
-                    Label(model.spotifyStatus == nil ? "Spotify connected" : "Spotify connection interrupted",
-                          systemImage: model.spotifyStatus == nil ? "checkmark.circle" : "exclamationmark.circle")
-                        .font(.footnote)
-                        .foregroundStyle(theme.secondary)
+                Group {
+                    switch model.spotifySession {
+                    case .ready:
+                        Label("Spotify connected", systemImage: "checkmark.circle")
+                    case .interrupted:
+                        Label("Spotify connection interrupted", systemImage: "exclamationmark.circle")
+                    case .checking, .authorizing:
+                        Label("Connecting to Spotify", systemImage: "arrow.triangle.2.circlepath")
+                    case .signedOut:
+                        EmptyView()
+                    }
                 }
+                .font(.footnote)
+                .foregroundStyle(theme.secondary)
             }
 
             Spacer()
@@ -223,7 +228,7 @@ private struct OverlayView: View {
             option("Theme", icon: "paintpalette") { panel = .themes }
             option("App Icon", icon: "app") { panel = .appIcon }
             option("Font", icon: "textformat") { panel = .font }
-            if model.hasLyrics {
+            if model.canStartLyricsDisplay {
                 option("Timing adjustment", icon: "clock") { panel = .timing }
             }
             if model.canDisconnectSpotify {
@@ -270,6 +275,26 @@ private struct OverlayView: View {
 }
 
 @MainActor
+struct SpotifyConnectButton: View {
+    @ObservedObject var model: OverlayModel
+    let theme: LyricTheme
+
+    var body: some View {
+        Button {
+            Task { await model.connectSpotify() }
+        } label: {
+            if model.spotifySession.hasAccount {
+                Label("Reconnect Spotify", systemImage: "arrow.clockwise")
+            } else {
+                Text("Connect Spotify")
+            }
+        }
+        .buttonStyle(ThemedButtonStyle(theme: theme))
+        .accessibilityHint("Opens Spotify to connect to playback.")
+    }
+}
+
+@MainActor
 private struct FloatingControls: View {
     @ObservedObject var model: OverlayModel
     @ObservedObject var player: FloatingPlayer
@@ -279,7 +304,7 @@ private struct FloatingControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if model.duration > 0 {
+            if model.spotifySession == .ready, model.duration > 0 {
                 PlaybackProgressView(progress: model.progress, duration: model.duration, theme: theme)
             }
 

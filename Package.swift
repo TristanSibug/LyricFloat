@@ -21,7 +21,7 @@ let package = Package(
                 "LyricFloat/LyricTheme.swift", "LyricFloat/NowPlaying.swift", "LyricFloat/OverlayModel.swift",
                 "LyricFloat/Spotify.swift"
             ],
-            sources: ["LyricFloat/LockedLyricsTaskID.swift", "LyricFloat/PlaybackSeek.swift",
+            sources: ["LyricFloat/SpotifySession.swift", "LyricFloat/LockedLyricsTaskID.swift", "LyricFloat/PlaybackSeek.swift",
                       "LyricFloat/Karaoke.swift", "LyricFloat/Lyricsfile.swift",
                       "LyricFloat/Lyrics.swift", "LyricFloat/LyricsCatalog.swift", "Tests/LyricsTests.swift"]
         )

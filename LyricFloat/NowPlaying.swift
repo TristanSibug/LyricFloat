@@ -37,7 +37,7 @@ struct NowPlaying: View {
 
     private var content: some View {
         VStack(spacing: 12) {
-            if let title = model.title {
+            if model.spotifySession == .ready, let title = model.title {
                 HStack(spacing: 12) {
                     Group {
                         if let image = model.artwork?.image {
@@ -68,7 +68,27 @@ struct NowPlaying: View {
             }
 
             Group {
-                if let lyrics = model.lyrics, model.spotifyStatus == nil {
+                if let message = model.spotifySession.message {
+                    VStack(spacing: 16) {
+                        if model.canConnectSpotify {
+                            Image(systemName: "exclamationmark.circle")
+                                .font(.largeTitle)
+                                .foregroundStyle(theme.secondary)
+                                .accessibilityHidden(true)
+                        } else {
+                            ProgressView().controlSize(.large)
+                        }
+                        Text(message)
+                            .font(.headline)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if model.canConnectSpotify {
+                            SpotifyConnectButton(model: model, theme: theme)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let lyrics = model.lyrics {
                     ScrollingLyrics(model: model, lyrics: lyrics, theme: theme, font: font)
                         .id(model.trackID)
                 } else {
@@ -82,7 +102,7 @@ struct NowPlaying: View {
             }
             .frame(minHeight: 160)
 
-            if model.duration > 0 {
+            if model.spotifySession == .ready, model.duration > 0 {
                 transport
             }
             displayButtons

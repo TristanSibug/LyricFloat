@@ -38,7 +38,7 @@ final class OverlayModel: ObservableObject {
     private var artworkID: UUID?
     private var nextLine: String?
     private var previousLine: String?
-    var canControl: Bool { isSpotifyConnected && title != nil && spotifyStatus == nil && !sendingCommand }
+    var canControl: Bool { spotifySession == .ready && title != nil && !sendingCommand }
     @Published private(set) var title: String?
     @Published private(set) var artist: String?
     @Published private(set) var duration: TimeInterval = 0
@@ -46,14 +46,12 @@ final class OverlayModel: ObservableObject {
     @Published private(set) var currentLine = "Connect Spotify to see lyrics"
     @Published private(set) var adjustment: TimeInterval = 0
 
-    @Published private(set) var isSpotifyConnected = false
-    @Published private(set) var isConnectingSpotify = false
-    @Published private(set) var spotifyStatus: String?
+    @Published private(set) var spotifySession = SpotifySession.signedOut(nil)
 
-    var canConnectSpotify: Bool { spotify.isConfigured }
-    var canDisconnectSpotify: Bool { !isConnectingSpotify && (isSpotifyConnected || spotify.hasSavedConnection) }
+    var canConnectSpotify: Bool { spotify.isConfigured && spotifySession.canAuthorize }
+    var canDisconnectSpotify: Bool { spotifySession.hasAccount && !spotifySession.isAuthorizing }
     var hasLyrics: Bool { lyrics != nil }
-    var canStartLyricsDisplay: Bool { hasLyrics && isSpotifyConnected && spotifyStatus == nil }
+    var canStartLyricsDisplay: Bool { hasLyrics && spotifySession == .ready }
 
     private var foreground = false
     private var playbackDisplayObservation: AnyCancellable?
@@ -75,6 +73,7 @@ final class OverlayModel: ObservableObject {
     private var lastRenderedAt: TimeInterval = 0
 
     init() {
+        if spotify.hasSavedConnection { spotifySession = .checking }
         player.onPlaybackRequest = { [weak self] playing in
             guard let self, self.isPlaying != playing else { return }
             self.send(playing ? .resume : .pause)
@@ -93,14 +92,18 @@ final class OverlayModel: ObservableObject {
     }
 
     func setSceneActive(_ active: Bool) {
-        let becomingActive = active && !foreground
+        if active && !foreground {
+            // Refresh immediately, even if a background display kept the poll alive.
+            stopPolling()
+            spotifySession.resume(showingLyrics: showingLyrics)
+            if spotifySession == .checking {
+                lastPlaybackSample = nil
+                setClock(position: progress.position, playing: false)
+            }
+        }
         foreground = active
         updateSpotifyActivity()
-        guard active else { return }
-        update(forceFrame: true)
-        if becomingActive, spotify.hasSavedConnection {
-            Task { [weak self] in await self?.connectSpotify(restoring: true) }
-        }
+        if active { update(forceFrame: true) }
     }
 
     func handleSpotifyCallback(_ url: URL) {
@@ -179,52 +182,46 @@ final class OverlayModel: ObservableObject {
         sendingCommand = false
         controlError = succeeded ? nil : "Spotify couldn’t complete that action."
         // Discard any older state request before reading the result of this command.
-        spotifyPoll?.cancel()
-        spotifyPoll = nil
-        spotify.cancelPlaybackRead()
+        stopPolling()
         if shouldPoll { startPollingIfNeeded() }
     }
 
-    func connectSpotify(restoring: Bool = false) async {
-        guard !isConnectingSpotify, !isSpotifyConnected, canConnectSpotify else { return }
-        isConnectingSpotify = true
-        spotifyStatus = nil
-        defer { isConnectingSpotify = false }
-        do {
-            try await spotify.connect(restoring: restoring)
-            isSpotifyConnected = true
-            prepareSpotifyTimeline()
-        } catch {
-            spotifyStatus = error.localizedDescription
-        }
+    private func stopPolling() {
+        spotifyPoll?.cancel()
+        spotifyPoll = nil
+        spotify.cancelPlaybackRead()
     }
 
-    private func prepareSpotifyTimeline() {
-        lyrics = nil
-        title = nil
-        artist = nil
-        duration = 0
-        adjustment = 0
-        spotifyDisplayMessage = "Looking for Spotify playback…"
-        spotifyStatus = nil
-        setClock(position: 0, playing: false)
+    func connectSpotify() async {
+        guard canConnectSpotify else { return }
+        spotifySession = .authorizing(reconnecting: spotifySession.hasAccount)
+        controlError = nil
         updateSpotifyActivity()
+        update(forceFrame: true)
+        do {
+            try await spotify.authorize()
+            spotifySession.finishAuthorization(error: nil)
+        } catch {
+            spotifySession.finishAuthorization(error: error.localizedDescription)
+        }
+        updateSpotifyActivity()
+        update(forceFrame: true)
     }
 
     func disconnectSpotify() {
+        guard canDisconnectSpotify else { return }
         do {
             try spotify.disconnect()
         } catch {
-            spotifyStatus = error.localizedDescription
+            spotifySession = .interrupted(error.localizedDescription)
             return
         }
         player.stop()
         liveActivity.stop()
         lockedLyrics.stop()
-        isSpotifyConnected = false
+        spotifySession = .signedOut(nil)
         lastPlaybackSample = nil
         setSpotifyTrack(nil)
-        spotifyStatus = nil
         setClock(position: 0, playing: false)
         updateSpotifyActivity()
     }
@@ -234,9 +231,7 @@ final class OverlayModel: ObservableObject {
         if shouldPoll {
             startPollingIfNeeded()
         } else {
-            // A sleeping poll must not delay the first sample after returning to the app.
-            spotifyPoll?.cancel()
-            spotifyPoll = nil
+            stopPolling()
         }
         updatePlaybackClock()
     }
@@ -246,11 +241,11 @@ final class OverlayModel: ObservableObject {
     }
 
     private var shouldPoll: Bool {
-        isSpotifyConnected && (foreground || showingLyrics)
+        spotifySession.shouldPoll(foreground: foreground, showingLyrics: showingLyrics)
     }
 
     private var animatingWords: Bool {
-        guard isPlaying, settings.karaokeEnabled, spotifyStatus == nil,
+        guard isPlaying, settings.karaokeEnabled, spotifySession == .ready,
               foreground || player.isActive || player.isStarting,
               let activeIndex, let lyrics else { return false }
         return !lyrics.cues[activeIndex].words.isEmpty
@@ -298,7 +293,7 @@ final class OverlayModel: ObservableObject {
         do {
             let playback = try await spotify.playback()
             guard !Task.isCancelled, shouldPoll else { return nil }
-            spotifyStatus = nil
+            if spotifySession != .ready { spotifySession = .ready }
             lastPlaybackSample = Date()
             if let playback {
                 if spotifyTrack?.id != playback.track.id {
@@ -323,10 +318,12 @@ final class OverlayModel: ObservableObject {
             return 3
         } catch {
             guard !Task.isCancelled, shouldPoll else { return nil }
-            spotifyStatus = error.localizedDescription
+            let wasReady = spotifySession == .ready
+            if !spotifySession.canAuthorize { spotifySession = .interrupted(error.localizedDescription) }
             lastPlaybackSample = nil
             setClock(position: currentPosition(), playing: false)
-            return 3
+            // Retry a dropped session once promptly, then space out silent attempts.
+            return wasReady ? 1 : 8
         }
     }
 
@@ -373,14 +370,14 @@ final class OverlayModel: ObservableObject {
                 let lyrics = try await catalog.match(title: track.title, artist: track.artist,
                                                      album: track.album, duration: track.duration)
                 try Task.checkCancellation()
-                guard let self, self.isSpotifyConnected, self.spotifyTrack?.id == track.id else { return }
+                guard let self, self.spotifySession.hasAccount, self.spotifyTrack?.id == track.id else { return }
                 self.lyrics = lyrics
                 self.spotifyDisplayMessage = lyrics == nil ? "No timed lyrics found" : ""
                 self.nextLyricsAttempt = nil
                 self.lyricsLookup = nil
                 self.update(forceFrame: true)
             } catch {
-                guard !Task.isCancelled, let self, self.isSpotifyConnected, self.spotifyTrack?.id == track.id else { return }
+                guard !Task.isCancelled, let self, self.spotifySession.hasAccount, self.spotifyTrack?.id == track.id else { return }
                 self.spotifyDisplayMessage = "The lyrics service will retry shortly"
                 self.nextLyricsAttempt = Date().addingTimeInterval(25)
                 self.lyricsLookup = nil
@@ -412,13 +409,13 @@ final class OverlayModel: ObservableObject {
         if isPlaying != playing { isPlaying = playing }
         player.setPaused(!playing)
 
-        if isSpotifyConnected, let spotifyStatus {
-            render(current: spotifyStatus, next: nil, at: now, forceFrame: forceFrame)
+        if spotifySession.hasAccount || spotifySession.isAuthorizing, let message = spotifySession.message {
+            render(current: message, next: nil, at: now, forceFrame: forceFrame)
             return
         }
 
         guard let lyrics else {
-            let message = isSpotifyConnected ? spotifyDisplayMessage
+            let message = spotifySession.hasAccount ? spotifyDisplayMessage
                 : (canConnectSpotify ? "Connect Spotify to see lyrics" : "Spotify is unavailable in this build")
             render(current: message, next: nil, at: now, forceFrame: forceFrame)
             return
@@ -467,9 +464,9 @@ final class OverlayModel: ObservableObject {
         let wordChanged = highlight?.current != displayedHighlight?.current
             || (highlight != displayedHighlight && now - lastRenderedAt >= 0.06)
         if forceFrame || changed || refresh || wordChanged {
-            player.render(.init(previous: spotifyStatus == nil ? previousLine : nil,
+            player.render(.init(previous: spotifySession == .ready ? previousLine : nil,
                                 current: current, next: next, theme: theme, lyricFont: lyricFont,
-                                settings: settings, artwork: artwork, title: title,
+                                settings: settings, artwork: artwork, title: spotifySession == .ready ? title : nil,
                                 highlight: highlight, fraction: duration > 0 ? progress.position / duration : 0))
             displayedFrame = (current, next)
             displayedHighlight = highlight
